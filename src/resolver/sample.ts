@@ -262,10 +262,11 @@ async function removeRecorded(visit: Visit) {
   };
   const { products } = visit;
   const deletePage = (id: string) => products.confluence(route`/wiki/api/v2/pages/${id}`, { method: 'DELETE' });
-  await eachOf(visit, Object.entries(sample.pages), ([i, { id }]) => remove(deletePage(id), () => delete sample.pages[Number(i)]));
+  // Tickets go first. Many Jira projects let people create tickets but not delete them, and then the pages have to stay too.
   await eachOf(visit, Object.entries(sample.tickets), ([i, { id }]) =>
     remove(products.jira(route`/rest/api/3/issue/${id}`, { method: 'DELETE' }), () => delete sample.tickets[Number(i)]),
   );
+  if (!refused) await eachOf(visit, Object.entries(sample.pages), ([i, { id }]) => remove(deletePage(id), () => delete sample.pages[Number(i)]));
   // The decision page goes last, because it is what the home page shows.
   const isEmpty = !Object.keys(sample.pages).length && !Object.keys(sample.tickets).length;
   if (isEmpty && sample.page) await remove(deletePage(sample.page.id), () => delete sample.page);
@@ -275,7 +276,9 @@ async function removeRecorded(visit: Visit) {
   }
   await save(visit, sample);
   throw refused
-    ? new Problem('no_access', 'Some sample items could not be deleted. Ask a project or space admin for permission to delete, then try again.')
+    ? new Problem('no_access', (Object.keys(sample.tickets).length
+          ? 'You do not have permission to delete tickets in the Jira project of the sample.'
+          : 'You do not have permission to delete pages in the Confluence space of the sample.') + ' Ask an admin for it, then press Remove sample again.')
     : new Problem('unknown', 'Some sample items are left. Press Remove sample again to go on.');
 }
 

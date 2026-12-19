@@ -697,6 +697,18 @@ test('an AI limit partway keeps the saved answer of the sample', async () => {
   expect((await openPage(id)).saved).toMatchObject({ savedAnswer: true, checked: 40 });
 });
 
+test('a project without permission to delete is not offered, and a refused removal leaves the pages alone', async () => {
+  expect((await get('home')).projects).toEqual([{ id: '10', name: 'Payments' }]);
+  await get('createSample', { projectId: '10', spaceId: '20' });
+  const before = { tickets: site.tickets.length, pages: site.pages.length };
+  site.refuse = (request) => (request.startsWith('DELETE /rest/api/3/issue/') ? 403 : undefined);
+  const refused = await ask('removeSample');
+  expect(refused).toMatchObject({ ok: false, code: 'no_access', message: expect.stringContaining('permission to delete tickets') });
+  expect([site.tickets.length, site.pages.length]).toEqual([before.tickets, before.pages]);
+  site.refuse = () => undefined;
+  expect(await get('removeSample')).toEqual({ removed: 41 });
+});
+
 test('remove also deletes tickets whose creation was never recorded', async () => {
   const before = site.tickets.length;
   const jira = products.jira;

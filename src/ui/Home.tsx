@@ -3,13 +3,12 @@ import type { Calls, Place, Reply } from '../shared/api';
 import { calls } from './calls';
 import { count } from './items';
 import { Brand, Link } from './marks';
-import { PROBLEMS } from './words';
 
 type HomeData = Extract<Awaited<ReturnType<Calls['home']>>, { ok: true }>['data'];
 
 export function Home() {
   const [home, setHome] = useState<HomeData | null>(null);
-  const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
+  const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState('');
@@ -19,11 +18,11 @@ export function Home() {
   async function run<T>(call: () => Promise<Reply<T>>, done: (data: T) => string) {
     if (busy) return;
     setBusy(true);
-    setProblem(null);
+    setProblem('');
     setMessage('');
     const reply = await call();
     if (reply.ok) setMessage(done(reply.data));
-    else setProblem(reply.code);
+    else setProblem(reply.message);
     await load();
     setBusy(false);
     setProgress('');
@@ -33,7 +32,7 @@ export function Home() {
   async function load() {
     const reply = await calls.home();
     if (reply.ok) setHome(reply.data);
-    else setProblem(reply.code);
+    else setProblem(reply.message);
   }
   useEffect(() => void load(), []);
 
@@ -101,7 +100,7 @@ export function Home() {
             ) : (
               <>
                 {needsForm && home.projects.length === 0 && (
-                  <p>It needs a Jira project you can create tickets in. Ask a site admin for access, or to connect Jira.</p>
+                  <p>It needs a Jira project where you can create and delete tickets. Ask a site admin for access, or to connect Jira.</p>
                 )}
                 {needsForm && home.projects.length > 0 && (
                   <form onSubmit={create}>
@@ -129,7 +128,7 @@ export function Home() {
         <p role="status">{busy ? `Working on it. This can take a minute. ${progress}` : message}</p>
         {problem && (
           <p role="alert">
-            <strong>{PROBLEMS[problem].title}</strong> {PROBLEMS[problem].next}
+            <strong>{problem}</strong>
           </p>
         )}
 

@@ -93,7 +93,8 @@ export function fakeSite() {
   function jira(method: string, url: URL, body: any): unknown {
     const path = url.pathname.replace('/rest/api/3/', '');
     const ticket = () => one(tickets.find(({ id, key }) => [id, key].includes(path.split('/')[1]!)));
-    if (path === 'project/search') return { values: [{ id: '10', name: 'Payments' }] };
+    if (path === 'project/search') return { values: [{ id: '10', name: 'Payments' }, { id: '13', name: 'Create only' }] };
+    if (path === 'permissions/project') return { projects: [{ id: 10, key: 'PAY' }] };
     if (path === 'search/jql') return { issues: search(body.jql).slice(0, body.maxResults).map((found) => (String(body.fields) === 'id' ? { id: found.id } : found)) };
     if (path === 'issue/bulkfetch') return { issues: tickets.filter(({ id, key }) => body.issueIdsOrKeys.some((wanted: string) => [id, key].includes(wanted))) };
     if (/^issue\/createmeta\/\w+\/issuetypes$/.test(path)) return { issueTypes: [{ id: '1', name: 'Subtask', subtask: true }, { id: '2', name: 'Task', subtask: false }] };
@@ -157,7 +158,7 @@ export function fakeSite() {
       const url = new URL(path.value, SITE);
       const status = site.refuse(method + ' ' + path.value);
       if (status) throw new RequestFailed(status);
-      const reads = method === 'GET' || /\/(search\/jql|bulkfetch)$/.test(url.pathname);
+      const reads = method === 'GET' || /\/(search\/jql|bulkfetch|permissions\/project)$/.test(url.pathname);
       if (!reads) site.changes.push(method + ' ' + url.pathname);
       return structuredClone(product(method, url, change?.body));
     };

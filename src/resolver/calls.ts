@@ -308,13 +308,23 @@ async function post(visit: Visit, input: Input): Promise<Data<'post'>> {
   };
 }
 
+/** Projects where this person may create tickets and also delete them, so the sample can always be removed. */
+async function sampleProjects({ products: { jira } }: Visit): Promise<{ id: unknown; name: string }[]> {
+  const [creatable, deletable] = await Promise.all([
+    jira(route`/rest/api/3/project/search?action=create&maxResults=100`),
+    jira(route`/rest/api/3/permissions/project`, { method: 'POST', body: { permissions: ['DELETE_ISSUES'] } }),
+  ]);
+  const ids = new Set(deletable.projects.map(({ id }: { id: unknown }) => String(id)));
+  return creatable.values.filter(({ id }: { id: unknown }) => ids.has(String(id)));
+}
+
 async function home(visit: Visit): Promise<Data<'home'>> {
-  const { jira, confluence } = visit.products;
+  const { confluence } = visit.products;
   const cql = 'type = page and label = "decision" order by lastmodified desc';
   const [pages, spaces, projects, sample] = await Promise.all([
     confluence(route`/wiki/rest/api/content/search?cql=${cql}&expand=version&limit=25`),
     confluence(route`/wiki/api/v2/spaces?status=current&limit=100`),
-    jiraConnected(visit).then((connected) => (connected ? jira(route`/rest/api/3/project/search?action=create&maxResults=100`) : { values: [] })),
+    jiraConnected(visit).then((connected) => (connected ? sampleProjects(visit) : [])),
     readSample(visit),
   ]);
   const place = ({ id, name }: { id: unknown; name: string }) => ({ id: String(id), name });
@@ -327,7 +337,7 @@ async function home(visit: Visit): Promise<Data<'home'>> {
       version: page.version?.number ?? 1,
       isSample: String(page.id) === sample?.page?.id,
     })),
-    projects: projects.values.map(place),
+    projects: projects.map(place),
     spaces: spaces.results.map(place),
     sample: sampleLink(sample),
     sampleUnfinished: sample?.done === false && sample.account === visit.account,
