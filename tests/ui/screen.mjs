@@ -270,6 +270,46 @@ const scenarios = {
     await leave(page, 'list');
   },
 
+  async 'mishaps'(open) {
+    const page = await visit(open, '');
+    const never = "document.querySelector('.filters button:nth-child(3) strong').textContent";
+    await page.run("(setTimeout(() => document.querySelector('#link-it').click(), 80), document.querySelector('#link-it').click(), 0)");
+    await new Promise((done) => setTimeout(done, 300));
+    await page.settle();
+    check('a double press links one ticket', await page.run(`[${text('.note')}, ${never}]`), ['OPS-19 is linked. Undo', '4']);
+    await page.click('.sentence-button >> B');
+    await page.click('.sentence-actions button');
+    await page.click('#draft');
+    await page.click('.review li:last-child .choose');
+    await page.run("(document.querySelector('.review .primary').click(), 0)");
+    await page.until("document.querySelector('.review-foot [role=status]').textContent === 'Posting'");
+    await page.run("(dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), document.querySelector('.review-foot .button:not(.primary)').click(), 0)");
+    check('the review stays open while posting', await page.run(total('section.review')), 1);
+    await page.click('.sentence-button >> C');
+    await new Promise((done) => setTimeout(done, 1200));
+    await page.click('.sentence-button >> B');
+    await page.click('.sentence-actions button');
+    await page.click('#draft');
+    check('leaving while posting does not offer the same posts again', await page.run(`[${total('.review .primary')}, ${total('.outcome a')}]`), [0, 5]);
+    await leave(page, 'mishaps');
+
+    const lost = await visit(open, '?state=postlost');
+    await lost.click('.sentence-button >> B');
+    await lost.click('.sentence-actions button');
+    await lost.click('#draft');
+    await lost.click('.review .primary');
+    await lost.until("document.querySelector('.review-foot [role=status]').textContent.includes('may be')");
+    check('a lost reply does not claim that nothing was posted', await lost.run("document.querySelector('.review-foot').textContent.includes('Nothing was posted')"), false);
+    await leave(lost, 'post lost');
+
+    const dead = await visit(open, '?state=deadrun');
+    await dead.until("document.querySelector('.problem')");
+    await dead.click('.problem button');
+    await dead.until("document.querySelector('.checked-on')");
+    check('Try again starts over when the run is gone', await dead.run(text('.result h2')), '40 items rely on this decision.');
+    await leave(dead, 'dead run');
+  },
+
   async 'states'(open) {
     const first = await open(`${address}?state=first&items=60`);
     const started = Date.now();
@@ -361,7 +401,11 @@ const scenarios = {
     };
     check('tab reaches Link it', await tabTo("document.activeElement.id === 'link-it'"));
     check('the focus can be seen', await page.run("getComputedStyle(document.activeElement).outlineStyle === 'solid'"));
-    for (let i = 0; i < 5; i += 1) await page.key('Enter');
+    for (let i = 0; i < 5; i += 1) {
+      await page.key('Enter');
+      // A faster second press counts as a double press.
+      await new Promise((done) => setTimeout(done, 520));
+    }
     check('five answers with Enter only', await page.run(text('#never-linked-title')), 'Nothing left to link');
     check('Reduce Motion: no animation after answers', await animations(), 0);
     await page.run('document.activeElement.blur()');

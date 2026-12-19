@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { PostOutcome } from '../shared/api';
+import type { Calls, PostOutcome } from '../shared/api';
 import type { Item, Letter } from '../shared/types';
 import { CommentReview } from './CommentReview';
 import { DecisionColumn } from './DecisionColumn';
@@ -16,6 +16,11 @@ const watchNarrow = (changed: () => void) => {
   narrowScreen.addEventListener('change', changed);
   return () => narrowScreen.removeEventListener('change', changed);
 };
+
+/** The next item takes the place of an answered one, so the second half of a double press would answer it too. */
+const DOUBLE_PRESS = 500;
+
+export type TicketOutcome = NonNullable<Extract<Awaited<ReturnType<Calls['post']>>, { ok: true }>['data']['followUp']>;
 
 const FILTERS = [
   { id: 'affected', word: 'Affected', passes: isAffected },
@@ -39,7 +44,11 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const [note, setNote] = useState<{ text: string; undo?: Item } | null>(null);
   const [justLinked, setJustLinked] = useState<string | null>(null);
   const [arriving, setArriving] = useState(true);
+  // Kept here, so leaving the review while it posts loses nothing.
   const [posted, setPosted] = useState<Record<string, PostOutcome>>({});
+  const [tickets, setTickets] = useState<Record<string, TicketOutcome>>({});
+  const [posting, setPosting] = useState(false);
+  const answeredAt = useRef(-DOUBLE_PRESS);
 
   const shown = result?.items.filter(isShown) ?? [];
   const inScope = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
@@ -102,6 +111,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       focusNext.current = () => document.getElementById('link-it') ?? document.querySelector<HTMLElement>('[data-link-it]');
       setNote({ text: `${item.key} is back.` });
     } else {
+      if (performance.now() - answeredAt.current < DOUBLE_PRESS) return;
+      answeredAt.current = performance.now();
       const inList = [...document.querySelectorAll('[data-link-it]')];
       const at = inList.findIndex((button) => button.closest('li')?.contains(document.activeElement));
       focusNext.current = () => {
@@ -123,6 +134,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   }
 
   function closeReview() {
+    if (posting) return;
     setReviewing(false);
     focusOn('draft');
   }
@@ -177,7 +189,11 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       letter={letter}
       items={byUrgency(affectedBy(result, changing)).filter((item) => item.kind === 'jira')}
       posted={Object.fromEntries(shown.flatMap((item) => (posted[postedKey(item.id)] ? [[item.id, posted[postedKey(item.id)]!]] : [])))}
-      onPosted={(outcomes) => {
+      ticketOutcome={tickets[String(changing)] ?? null}
+      posting={posting}
+      onPosting={setPosting}
+      onPosted={({ outcomes, followUp }) => {
+        if (followUp) setTickets((old) => ({ ...old, [String(changing)]: followUp }));
         setPosted((old) => ({ ...old, ...Object.fromEntries(outcomes.map((outcome) => [postedKey(outcome.itemId), outcome])) }));
         document.getElementById('review-title')?.focus();
       }}

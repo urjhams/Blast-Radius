@@ -1,5 +1,5 @@
 // Development only: the screen against sample data, with no Forge. What to show comes from the address:
-//   ?state=saved | first | limit | savedlimit | partial | dropped | nojira | noaccess | notext | empty | postfail
+//   ?state=saved | first | limit | savedlimit | partial | dropped | nojira | noaccess | notext | empty | postfail | postlost | deadrun
 //   ?state=home | homeready | homeunfinished
 //   ?items=60 or 120   ?sentences=1 to 6   ?theme=dark or light   ?wait=0 (no delays)
 import type { Calls, ErrorCode, Reply } from '../shared/api';
@@ -57,6 +57,7 @@ export function createFakeCalls(params: URLSearchParams): Calls {
   let sample: { url: string; items: number } | null =
     state === 'homeready' ? { url: full.decision.url, items: full.items.length } : null;
   let sampleUnfinished = state === 'homeunfinished';
+  let starts = 0;
   /** The linked items AI finds not affected in ?state=dropped. */
   const notAffected = state === 'dropped' ? full.items.filter((item) => item.source === 'linked').slice(0, 2) : [];
 
@@ -79,12 +80,13 @@ export function createFakeCalls(params: URLSearchParams): Calls {
       await wait(250);
       if (state === 'noaccess') return fail('no_access');
       if (state.startsWith('home')) return ok({ place: 'home', jiraConnected: true, decision: null, saved: null });
-      const saved = ['saved', 'savedlimit', 'postfail'].includes(state) ? current() : null;
+      const saved = ['saved', 'savedlimit', 'postfail', 'postlost'].includes(state) ? current() : null;
       return ok({ place: 'page', jiraConnected: state !== 'nojira', decision: full.decision, saved });
     },
     async start() {
       await wait(700);
       if (state === 'notext') return fail('no_decision_text');
+      starts++;
       checked.clear();
       const sentences = full.sentences.map((s) => ({ ...s, topic: s.text.split(' ').slice(0, 3).join(' ') }));
       if (state === 'empty') return ok({ runId: 'run', batches: 0, result: { ...full, sentences, items: [], checked: 23, found: 23 } });
@@ -93,6 +95,7 @@ export function createFakeCalls(params: URLSearchParams): Calls {
     async check({ batch }) {
       await wait(900 + (batch % 4) * 350);
       if (state.endsWith('limit')) return fail('ai_limit');
+      if (state === 'deadrun' && starts === 1) return fail('bad_input');
       if (state === 'partial' && batch === 2) return fail('ai_failed');
       const inBatch = full.items.slice(batch * 8, batch * 8 + 8);
       const items = inBatch.filter((item) => !notAffected.includes(item));
@@ -112,6 +115,7 @@ export function createFakeCalls(params: URLSearchParams): Calls {
     },
     async post({ comments, followUp }) {
       await wait(900);
+      if (state === 'postlost') return fail('unknown');
       const outcomes = comments.map(({ itemId }, i) => {
         if (state === 'postfail' && i % 2 === 1 && !refusedOnce.has(itemId)) {
           refusedOnce.add(itemId);

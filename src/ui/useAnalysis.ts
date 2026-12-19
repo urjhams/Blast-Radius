@@ -32,6 +32,8 @@ export function useAnalysis() {
   /** The run on screen and its batches that failed, so Try again repeats only those. */
   const run = useRef<{ id: string; failed: number[] } | null>(null);
   const lastAnswer = useRef<Promise<unknown>>(Promise.resolve());
+  /** What Jira really has, for taking back an answer that failed. */
+  const saved = useRef(new Map<string, Item['answer']>());
   const change = (part: Partial<State>) => setState((old) => ({ ...old, ...part }));
   const changeResult = (update: (result: Result) => Result) =>
     setState((old) => (old.result ? { ...old, result: update(old.result) } : old));
@@ -62,7 +64,7 @@ export function useAnalysis() {
   async function check(runId: string, batches: number[], earlier: Result | null) {
     const queue = [...batches];
     const failed: number[] = [];
-    let problem: Problem | null = null;
+    let problem = null as Problem | null;
 
     async function work() {
       for (let batch = queue.shift(); batch !== undefined; batch = queue.shift()) {
@@ -80,7 +82,8 @@ export function useAnalysis() {
 
     // Nothing new to save. An earlier result is worth more than a page of unchecked items.
     if (problem && failed.length === batches.length) {
-      run.current = earlier ? null : { id: runId, failed };
+      // 'bad_input' means the run is gone, so Try again has to start a new one.
+      run.current = earlier || problem.code === 'bad_input' ? null : { id: runId, failed };
       return change(earlier ? { step: 'done', problem, result: earlier } : { step: 'done', problem });
     }
     run.current = { id: runId, failed };
@@ -126,13 +129,15 @@ export function useAnalysis() {
   /** Shows the answer at once and takes it back if Jira refuses. Answers are sent one after another. */
   async function answer(item: Item, next: Answer): Promise<boolean> {
     const shown = next === 'undo' ? null : next === 'link' ? 'linked' : 'not_related';
+    if (!saved.current.has(item.id)) saved.current.set(item.id, item.answer);
     changeResult((result) => withAnswer(result, item.id, shown));
     const call = lastAnswer.current.then(() =>
       calls.answer({ pageId: state.decision!.pageId, itemId: item.id, answer: next }),
     );
     lastAnswer.current = call;
     const reply: Reply<Item> = await call;
-    if (!reply.ok) changeResult((result) => withAnswer(result, item.id, item.answer));
+    if (reply.ok) saved.current.set(item.id, shown);
+    else changeResult((result) => withAnswer(result, item.id, saved.current.get(item.id) ?? null));
     return reply.ok;
   }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { PostOutcome } from '../shared/api';
+import type { TicketOutcome } from './DecisionScreen';
 import type { Decision, Item, Letter, Sentence } from '../shared/types';
 import { calls } from './calls';
 import { commentText, count, whereFrom } from './items';
@@ -15,11 +16,14 @@ interface Props {
   items: Item[];
   /** What was posted before in this visit, so nobody posts twice. */
   posted: Record<string, PostOutcome>;
-  onPosted: (outcomes: PostOutcome[]) => void;
+  ticketOutcome: TicketOutcome | null;
+  posting: boolean;
+  onPosting: (posting: boolean) => void;
+  onPosted: (reply: { outcomes: PostOutcome[]; followUp?: TicketOutcome }) => void;
   onClose: () => void;
 }
 
-export function CommentReview({ decision, sentences, letter, items, posted, onPosted, onClose }: Props) {
+export function CommentReview({ decision, sentences, letter, items, posted, ticketOutcome, posting, onPosting, onPosted, onClose }: Props) {
   const [drafts, setDrafts] = useState(() =>
     items.map((item) => ({ item, text: commentText(decision, sentences, letter, item), chosen: true })),
   );
@@ -28,8 +32,6 @@ export function CommentReview({ decision, sentences, letter, items, posted, onPo
     title: `Follow up on the change to ${decision.title}`,
     text: `We may change this decision: ${decision.title}. These tickets rely on it: ${items.map((item) => item.key).join(', ')}.\n${decision.url}`,
   });
-  const [ticketOutcome, setTicketOutcome] = useState<{ ok: boolean; key?: string; url?: string; message?: string } | null>(null);
-  const [posting, setPosting] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
 
   const toPost = drafts.filter((draft) => draft.chosen && draft.text.trim() && !posted[draft.item.id]?.ok);
@@ -43,17 +45,16 @@ export function CommentReview({ decision, sentences, letter, items, posted, onPo
 
   async function post() {
     if (posting) return;
-    setPosting(true);
+    onPosting(true);
     setProblem(null);
     const reply = await calls.post({
       pageId: decision.pageId,
       comments: toPost.map(({ item, text }) => ({ itemId: item.id, text: text.trim() })),
       followUp: withTicket ? { title: ticket.title.trim(), text: ticket.text.trim() } : undefined,
     });
-    setPosting(false);
+    onPosting(false);
     if (!reply.ok) return setProblem(reply);
-    onPosted(reply.data.outcomes);
-    if (reply.data.followUp) setTicketOutcome(reply.data.followUp);
+    onPosted(reply.data);
   }
 
   return (
@@ -146,14 +147,16 @@ export function CommentReview({ decision, sentences, letter, items, posted, onPo
             {label}
           </button>
         )}
-        <button type="button" className="button" onClick={onClose}>
+        <button type="button" className="button" aria-disabled={posting} onClick={onClose}>
           {postedCount > 0 ? 'Back to the plan' : 'Cancel'}
         </button>
         <p role="status">
           {posting
             ? 'Posting'
             : problem
-              ? `${PROBLEMS[problem.code].title} Nothing was posted. ${PROBLEMS[problem.code].next}`
+              ? problem.code === 'unknown'
+                ? 'We got no answer. Some comments may be posted already. Look at the tickets before you try again.'
+                : `${PROBLEMS[problem.code].title} Nothing was posted. ${PROBLEMS[problem.code].next}`
               : failedCount > 0
                 ? `${count(failedCount, 'comment')} not posted. The rest are done.`
                 : postedCount > 0
