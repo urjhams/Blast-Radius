@@ -9,7 +9,7 @@ Deadline: Tuesday 2026-12-22, 21:00 CET. Submit by 19:00.
 | Step | Action | What the screen shows |
 |---|---|---|
 | DS-0 | "Create sample decision" on the app's home page | ADR-012 and its tickets exist |
-| DS-1 | Open ADR-012, press Blast Radius | 40 items rely on this decision, 5 were never linked |
+| DS-1 | Open ADR-012, press Blast Radius | 40 items found, 28 affected, 5 were never linked |
 | DS-2 | Press Link it on "Alert on events table bloat" | It flies into the circle, Jira has the link |
 | DS-3 | Pick sentence B | Camera moves into the 12 items that rely on it |
 | DS-4 | What if this changes? | Nine items light up, the plan fills in with quotes. All of the decision would affect 28 |

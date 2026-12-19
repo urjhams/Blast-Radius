@@ -150,3 +150,57 @@ export const throughCamera = (point: Point, at: Point): Point => ({
   x: ZOOM.x + (point.x - at.x) * ZOOM.scale,
   y: ZOOM.y + (point.y - at.y) * ZOOM.scale,
 });
+
+interface Obstacle extends Point {
+  radius: number;
+  /** Running through a circle misleads, its soft glow less so, and touching a label is only untidy. */
+  weight: number;
+}
+
+/** What the line of one sentence has to go around: the other circles, the one in the middle, and every label. */
+export const obstaclesFor = (places: Place[], glows: number[], own: number): Obstacle[] => [
+  { ...CORE, weight: 40 },
+  ...places.map((at) => ({ x: at.x, y: at.y, radius: BALL_RADIUS, weight: 40 })),
+  ...places.flatMap((at, i) => (i === own ? [] : [{ x: at.x, y: at.y, radius: glows[i]!, weight: 4 }])),
+  // A label of three lines, as three circles side by side.
+  ...places.flatMap((at, i) => [-42, 0, 42].map((dx) => ({ x: at.x + dx, y: at.y + glows[i]! + LABEL.gap + 27, radius: 27, weight: 1 }))),
+];
+
+type Cubic = [Point, Point, Point, Point];
+const pointOn = ([a, b, c, d]: Cubic, t: number): Point => {
+  const u = 1 - t;
+  const mix = (k: 'x' | 'y') => u ** 3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t ** 3 * d[k];
+  return { x: mix('x'), y: mix('y') };
+};
+
+/** How far the line runs through what is in its way. */
+export const crossed = (curves: Cubic[], others: Obstacle[]) => {
+  let sum = 0;
+  for (const curve of curves)
+    for (let n = 0; n <= 40; n += 1) {
+      const at = pointOn(curve, n / 40);
+      for (const o of others) sum += o.weight * Math.max(0, o.radius - Math.hypot(at.x - o.x, at.y - o.y));
+    }
+  return sum;
+};
+
+/** The line from a gap to the panel. It goes around the other circles, because running through one looks like relying on it. */
+export function threadPath(from: Point, to: Point, obstacles: Obstacle[]) {
+  const middle = (from.x + to.x) / 2;
+  const straight: Cubic[] = [[from, { x: middle + 40, y: from.y }, { x: middle + 20, y: to.y }, to]];
+  const around = obstacles
+    .filter((o) => o.x > from.x && o.x < to.x)
+    .flatMap((o) => [7, 22, 40].flatMap((room) => [-1, 1].map((side): Point => ({ x: o.x, y: o.y + side * (o.radius + room) }))))
+    .flatMap((via) => {
+      const before = (via.x - from.x) / 2;
+      const after = (to.x - via.x) / 2;
+      // Leaves the gap sideways, or straight up or down when something stands right next to it.
+      return [{ x: from.x + before, y: from.y }, { x: from.x, y: via.y }].map((first): Cubic[] => [
+        [from, first, { x: via.x - before, y: via.y }, via],
+        [via, { x: via.x + after, y: via.y }, { x: to.x - after, y: to.y }, to],
+      ]);
+    });
+  const best = [straight, ...around].map((curves) => ({ curves, cost: crossed(curves, obstacles) })).reduce((a, b) => (b.cost < a.cost - 1 ? b : a));
+  const round = (p: Point) => `${Math.round(p.x)} ${Math.round(p.y)}`;
+  return { d: `M${round(from)}` + best.curves.map(([, b, c, d]) => `C${round(b)} ${round(c)} ${round(d)}`).join(''), curves: best.curves };
+}

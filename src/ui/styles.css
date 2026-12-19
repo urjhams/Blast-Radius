@@ -202,7 +202,8 @@ main {
   position: sticky;
   top: 0;
   align-self: start;
-  max-height: 100vh;
+  /* They start below the header, so a full window height would cut off their last button. */
+  max-height: calc(100vh - 78px);
   margin: 0 -6px;
   padding: 0 6px 6px;
   overflow-y: auto;
@@ -416,6 +417,22 @@ button:focus-visible .title {
 }
 .checked-on {
   margin-top: 14px;
+}
+
+/* A low window still shows Check again. */
+@media (max-height: 860px) {
+  .sentence-button {
+    padding-block: 9px;
+  }
+  .sentence-actions {
+    padding-bottom: 10px;
+  }
+  .decision-foot {
+    padding-top: 10px;
+  }
+  .checked-on {
+    margin-top: 4px;
+  }
 }
 
 /* Stage */

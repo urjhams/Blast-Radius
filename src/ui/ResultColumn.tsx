@@ -50,6 +50,7 @@ function Summary({ result, checking, checked, total, problem, picked, onTryAgain
   const neverLinked = items.filter(isNeverLinked).length;
   const found = result.items.filter((item) => item.source === 'found' && item.state === 'checked');
   const answered = found.filter((item) => item.answer).length;
+  const twice = shown.filter((item) => item.evidence.length > 1).length;
   const unchecked = shown.filter((item) => item.state !== 'checked').length;
 
   return (
@@ -59,11 +60,12 @@ function Summary({ result, checking, checked, total, problem, picked, onTryAgain
           ? 'Checking what relies on this decision.'
           : unchecked > 0 && unchecked === shown.length
             ? `${count(unchecked, 'linked item')} not checked yet.`
-            : `${count(items.length, 'item')} ${items.length === 1 ? 'relies' : 'rely'} on ${picked ? `sentence ${picked}` : 'this decision'}.`}
+            : `${count(items.length, 'item')} ${picked ? `for sentence ${picked}` : 'found'}, ${items.filter(isAffected).length} affected.`}
       </h2>
       <p className="second">
         {neverLinked > 0 && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
         {ownersText(items, false)}
+        {!checking && !picked && twice > 0 && ` ${count(twice, 'item')} ${twice === 1 ? 'relies' : 'rely'} on more than one sentence and ${twice === 1 ? 'counts' : 'count'} in each circle.`}
       </p>
       {checking && <Progress
           text={total === 0 ? 'Finding tickets and pages' : checked === 0 ? `AI is reading ${count(total, 'item')}` : `Checked ${checked} of ${total}`}

@@ -201,20 +201,29 @@ const scenarios = {
   },
 
   async 'zoom, preview, comments'(open) {
+    const low = await open(address + '?state=saved', { height: 800 });
+    await low.until("document.querySelector('#link-it')");
+    await low.settle();
+    await low.click('#ball-B');
+    await low.settle();
+    check('zoomed in on a low window', await low.run(total('.sentence-actions')), 1);
+    check('Check again is in view on a low window, also zoomed in', await low.run("(() => { const b = document.querySelector('.checked-on button').getBoundingClientRect(); return scrollY === 0 && document.querySelector('.decision').scrollTop === 0 && [b.top + 2, b.bottom - 2].every((y) => document.elementFromPoint(b.left + 5, y)?.closest('.checked-on button')); })()"));
+    await leave(low, 'low window');
+
     const page = await visit(open, '?state=postfail');
     await page.click('#ball-B');
     await page.settle();
-    check('BH-008 zoomed in', await page.run(text('.result h2')), '12 items rely on sentence B.');
+    check('BH-008 zoomed in', await page.run(text('.result h2')), '12 items for sentence B, 9 affected.');
     check('BH-008 left and right', await page.run(`[${text('.linked-title')}, ${text('#never-linked-title')}]`), ['Linked by people, 9', 'Never linked, 3']);
     await page.key('Escape');
     await page.settle();
-    check('BH-008 Escape goes back', await page.run(text('.result h2')), '40 items rely on this decision.');
+    check('BH-008 Escape goes back', await page.run(text('.result h2')), '40 items found, 28 affected.');
     check('focus stays on the ball', await page.run(focused), 'ball-B');
     await page.click('#ball-B');
     await page.settle();
     await page.click('.core');
     await page.settle();
-    check('BH-008 see all goes back', await page.run(text('.result h2')), '40 items rely on this decision.');
+    check('BH-008 see all goes back', await page.run(text('.result h2')), '40 items found, 28 affected.');
     check('focus goes to the ball it came from', await page.run(focused), 'ball-B');
 
     await page.click('.sentence-button >> B');
@@ -369,7 +378,7 @@ const scenarios = {
     await dead.until("document.querySelector('.problem')");
     await dead.click('.problem button');
     await dead.until("document.querySelector('.checked-on')");
-    check('Try again starts over when the run is gone', await dead.run(text('.result h2')), '40 items rely on this decision.');
+    check('Try again starts over when the run is gone', await dead.run(text('.result h2')), '40 items found, 28 affected.');
     await leave(dead, 'dead run');
   },
 
@@ -384,7 +393,7 @@ const scenarios = {
     check('BH-003 the map while checking', (await first.run(AUDIT)).lowTargets, []);
     await first.until("document.querySelector('.checked-on')");
     await first.settle();
-    check('BH-003 done', await first.run(text('.result h2')), '60 items rely on this decision.');
+    check('BH-003 done', (await first.run(text('.result h2'))).split(',')[0], '60 items found');
     check('BH-003 done, what it looks like', await first.run(AUDIT), CLEAN);
     await leave(first, 'first visit');
 
@@ -403,7 +412,7 @@ const scenarios = {
     await kept.click('.checked-on button');
     await kept.until("document.querySelector('.problem')");
     await kept.settle();
-    check('a failed new check keeps the earlier result', await kept.run(`[${text('.result h2')}, ${text('.checked-on .where')}]`), ['40 items rely on this decision.', 'Sample data with a saved AI answer from 19 December 2026 at 14:10.']);
+    check('a failed new check keeps the earlier result', await kept.run(`[${text('.result h2')}, ${text('.checked-on .where')}]`), ['40 items found, 28 affected.', 'Sample data with a saved AI answer from 19 December 2026 at 14:10.']);
     await leave(kept, 'saved limit');
 
     const partial = await visit(open, '?state=partial');
@@ -476,7 +485,7 @@ const scenarios = {
     check('tab reaches ball B', await tabTo("document.activeElement.id === 'ball-B'"));
     await page.key('Enter');
     check('Reduce Motion: no animation after zoom', await animations(), 0);
-    check('zoomed in by keyboard', await page.run(text('.result h2')), '12 items rely on sentence B.');
+    check('zoomed in by keyboard', await page.run(text('.result h2')), '12 items for sentence B, 9 affected.');
     await page.run("document.querySelector('.sentence-button[aria-pressed=true]').focus()");
     await page.key('Tab');
     await page.key(' ');
@@ -487,7 +496,7 @@ const scenarios = {
     await page.key('Enter');
     await page.until("document.querySelectorAll('.outcome a').length === 9");
     check('posted by keyboard', await page.run(text('#review-title')), '9 of 9 comments posted');
-    for (const expected of ['Changing this affects 9 items.', '40 items rely on this decision.']) {
+    for (const expected of ['Changing this affects 9 items.', '40 items found, 28 affected.']) {
       await page.key('Escape');
       check('Escape goes back one step', await page.run(text('.result h2')), expected);
     }

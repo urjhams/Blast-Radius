@@ -15,6 +15,8 @@ import {
   openInPlace,
   panelRows,
   placesFor,
+  obstaclesFor,
+  threadPath,
   throughCamera,
   zoomLeftRows,
   zoomRightRows,
@@ -66,6 +68,8 @@ export function Stage(props: Props) {
   const linked = items.filter((item) => !isNeverLinked(item));
   const unplaced = items.filter((item) => item.evidence.length === 0);
   const gap = open && gapOf(open, found, sentences, places);
+  const glows = sentences.map((s, i) => glowRadius(linked.filter((item) => reliesOn(item, s.id)).length, places[i]!));
+  const inTheWay = obstaclesFor(places, glows, sentences.findIndex((s) => s.id === open?.evidence[0]?.sentence));
 
   return (
     <section
@@ -106,7 +110,7 @@ export function Stage(props: Props) {
             <g className="thread" key={open.id}>
               <circle className="gap" cx={gap.x} cy={gap.y} r="7" />
               <path
-                d={`M${gap.x + 8} ${gap.y}C${(gap.x + SLOT.markerX) / 2 + 40} ${gap.y} ${(gap.x + SLOT.markerX) / 2 + 20} ${slotY} ${SLOT.markerX - 13} ${slotY}`}
+                d={threadPath({ x: gap.x + 8, y: gap.y }, { x: SLOT.markerX - 13, y: slotY }, inTheWay).d}
               />
             </g>
           )}
