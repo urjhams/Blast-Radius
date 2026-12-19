@@ -1,0 +1,49 @@
+modules:
+  confluence:contentBylineItem:
+    - key: blast-radius-page
+      title: Blast Radius
+      tooltip: See what relies on this decision
+      resource: ui
+      resolver:
+        function: resolver
+      viewportContainer: modal
+      viewportSize: fullscreen
+  confluence:globalPage:
+    - key: blast-radius-home
+      title: Blast Radius
+      route: home
+      resource: ui
+      resolver:
+        function: resolver
+  function:
+    - key: resolver
+      handler: index.handler
+  llm:
+    - key: judge
+      model:
+        - claude
+resources:
+  - key: ui
+    path: dist/ui
+permissions:
+  scopes:
+    - storage:app
+    - read:page:confluence
+    - write:page:confluence
+    - delete:page:confluence
+    - read:space:confluence
+    - write:comment:confluence
+    - search:confluence
+    - read:jira-work
+    - write:jira-work
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+app:
+  id: ari:cloud:ecosystem::app/9e196710-67c9-444b-9dff-57c0e82c92fb
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    confluence:
+      required: true
+    jira:
+      required: false

@@ -13,7 +13,6 @@
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "skipLibCheck": true,
-    "noEmit": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "types": [
