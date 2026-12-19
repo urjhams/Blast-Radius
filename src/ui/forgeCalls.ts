@@ -26,4 +26,5 @@ export const forgeHost: Host = {
   },
   openLink: (url) => void router.open(url).catch(() => undefined),
   followTheme: () => void view.theme.enable().catch(() => undefined),
+  close: () => void view.close().catch(() => undefined),
 };

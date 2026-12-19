@@ -167,4 +167,7 @@ export const fakeHost: Host = {
   followTheme: () => {
     document.documentElement.dataset.colorMode = params.get('theme') ?? 'dark';
   },
+  close: () => {
+    document.documentElement.dataset.closed = 'yes';
+  },
 };

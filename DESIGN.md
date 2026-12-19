@@ -122,6 +122,7 @@ CSS only. Transforms and opacity only, with one exception: the frame, the panel 
 
 | Moment | What moves | Time |
 |---|---|---|
+| Loading | rings leave the dot of the app's sign, with one line that says what is going on. No empty map | 2100 ms, until there is a result |
 | Opening | never linked items leave their sentence and land in the panel, then names appear | 1100 ms, once |
 | Zoom in or out | one camera move: the circle grows or shrinks, items travel with it | 700 ms |
 | What if this changes | strike through, wave from the ball, lines in order | 200 ms, then 45 ms per item, 976 ms measured |
@@ -161,7 +162,7 @@ A button keeps its name through the whole flow. Errors say what happened and wha
 ## Access
 
 - Every control works by keyboard, in reading order. After an answer, focus stays on "Link it" for the next item.
-- Targets are at least 44 px high. The map/list switch is 40 px. A linked item in a glow is 28 px, and the list has the same action at 44.
+- Targets are at least 44 px high. The map/list switch is 40 px. The cross next to it closes the app and shows the page again. A linked item in a glow is 28 px, and the list has the same action at 44.
 - The map is a section with a label. Each ball reads as "Sentence B, 12 items, 4 affected. Zoom in".
 - Results of an action are announced politely, for example "OPS-19 is linked. Undo".
 

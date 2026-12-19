@@ -340,6 +340,11 @@ const scenarios = {
   },
 
   async 'filters on the map'(open) {
+    const closing = await visit(open, '');
+    await closing.click('header .close');
+    check('the close button closes the app', await closing.run('document.documentElement.dataset.closed'), 'yes');
+    await leave(closing, 'close');
+
     const page = await visit(open, '');
     const chip = "(() => { const b = document.querySelector('.filters button').getBoundingClientRect(); return [b.left, b.top]; })()";
     const before = await page.run(chip);
@@ -501,6 +506,9 @@ const scenarios = {
   async 'states'(open) {
     const first = await open(`${address}?state=first&items=60`);
     const started = Date.now();
+    await first.until("document.querySelector('.loading')?.innerText === 'Opening the page'");
+    await first.until("document.querySelector('.loading')?.innerText === 'Finding what relies on this decision' && document.querySelectorAll('.sentence').length === 4");
+    check('no empty map while loading, something moves, and it can be closed', await first.run("[document.querySelectorAll('.disc, .rim').length, document.getAnimations().some((a) => a.effect.target.matches('.ripple')), document.querySelectorAll('header .close').length]"), [0, true, 1]);
     await first.until("document.querySelectorAll('.sentence').length === 4");
     check('BH-002 sentences within 3 s', Date.now() - started < 3000);
     await first.until("document.body.innerText.includes('AI is reading 60 items') && ['wave', 'slide'].every((name) => document.getAnimations().some((a) => a.animationName === name && a.playState === 'running'))");

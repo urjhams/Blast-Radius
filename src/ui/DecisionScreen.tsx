@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Calls, PostOutcome } from '../shared/api';
 import type { Item, Letter } from '../shared/types';
+import { close } from './calls';
 import { Choices } from './Choices';
 import { CommentReview } from './CommentReview';
 import { DecisionColumn } from './DecisionColumn';
 import { ItemList } from './ItemList';
 import { byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, type Filter } from './items';
+import { Loading } from './Loading';
 import { Bar, Brand } from './marks';
 import { ResultColumn, affectedBy } from './ResultColumn';
 import { Stage, type Change } from './Stage';
@@ -199,13 +201,15 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     return () => removeEventListener('keydown', goBack);
   });
 
-  if (!decision) {
+  // No empty map while there is nothing to put on it.
+  if (!decision || (!result && !problem)) {
     return (
       <div className="screen">
         <header>
           <Brand />
+          <CloseButton />
         </header>
-        {problem ? <Notice code={problem.code} onTryAgain={analysis.open} /> : <p className="second">Opening the page</p>}
+        {problem ? <Notice code={problem.code} onTryAgain={analysis.open} /> : <Loading text={decision ? 'Finding what relies on this decision' : 'Opening the page'} />}
       </div>
     );
   }
@@ -222,16 +226,10 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const notRelated = result ? [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related').length : 0;
 
   const stage = !result ? (
-    step === 'stopped' && problem ? (
-      <Notice key="stage" code={problem.code} onTryAgain={analysis.open} />
-    ) : (
-      <section key="stage" className="stage" aria-label="Map">
-        <div className="disc" />
-        <div className="rim" />
-        <p className="reading">Reading the page</p>
-      </section>
-    )
-  ) : shown.length === 0 && !checking ? (
+    <Notice key="stage" code={problem!.code} onTryAgain={analysis.open} />
+  ) : shown.length === 0 && checking ? (
+    <Loading key="stage" text="Finding what relies on this decision" />
+  ) : shown.length === 0 ? (
     <section key="stage" className="notice" aria-label="Map">
       <h2>Nothing relies on this decision.</h2>
       <p>We looked at {count(result.checked, 'item')} in Jira and Confluence.</p>
@@ -333,7 +331,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     <div className="screen">
       <header>
         <Brand />
-        {result && (
+        {shown.length > 0 && (
           <Choices className="filters" label="Show only">
             {FILTERS.filter(({ id }) => id !== 'unsure' || shown.some((item) => passes(item, id))).map(({ id, word }) => (
               <button
@@ -361,6 +359,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
               </button>
             </Choices>
           )}
+          <CloseButton />
         </div>
       </header>
       <main>
@@ -392,6 +391,16 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         </div>
       )}
     </div>
+  );
+}
+
+function CloseButton() {
+  return (
+    <button type="button" className="close" aria-label="Close Blast Radius" title="Close Blast Radius" onClick={close}>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2.5 2.5l11 11M13.5 2.5l-11 11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    </button>
   );
 }
 

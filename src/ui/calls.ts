@@ -4,6 +4,8 @@ export interface Host {
   calls: Calls;
   openLink(url: string): void;
   followTheme(): void;
+  /** Closes the window the app runs in and shows the page again. */
+  close(): void;
 }
 
 // @forge/bridge throws as soon as it is imported outside Forge, so both sides load on demand.
@@ -13,4 +15,4 @@ const host: Host =
     ? (await import('./fakeCalls')).fakeHost
     : (await import('./forgeCalls')).forgeHost;
 
-export const { calls, openLink, followTheme } = host;
+export const { calls, openLink, followTheme, close } = host;
