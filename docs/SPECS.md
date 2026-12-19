@@ -64,7 +64,7 @@ Why not one graph query for everything: new apps can no longer send their own qu
 
 ### Judging the items
 
-- Model: `claude-haiku-5-5` through `@forge/llm`. The model answers through one forced tool call, so the shape is fixed.
+- Model: `claude-sonnet-5-5` through `@forge/llm`. The model answers through one forced tool call, so the shape is fixed.
 - It gets the lettered sentences and 8 items of at most 1,500 characters each. It returns, per item: impact, confidence, one to three pairs of sentence letter and quote, and one plain reason.
 - It returns a sentence letter, not a decision quote. Code fills in the sentence, so that side cannot be invented.
 - The first batch also returns a topic of one to three words per sentence. If that fails, use the first three words.
@@ -210,7 +210,7 @@ ADR-012, "Postgres for the event store", four sentences. 40 items in one Jira pr
 | Forge never deployed before | First job after login. See the spike in the plan |
 | Graph scopes block installation for a normal site admin | Keep the graph if the install works on a clean site, otherwise read links from the page body |
 | AI slower than 25 s per batch | Batches of 4. Still slow: move to the Forge queue with a longer limit |
-| Haiku misses the 17 of 20 bar | Use `claude-sonnet-5-5`, about four times the price |
+| Haiku misses the 17 of 20 bar | It did: 22 of 40 on 19 December 2026. Now `claude-sonnet-5-5`, about four times the price |
 | Rules page not read by us, the site blocks automated reading | The builder reads it before submitting |
 
 Facts about Forge were read on 2026-12-19 at developer.atlassian.com: LLM reference, models, pricing and limits, curated queries, app compatibility, invocation limits, content byline item.
