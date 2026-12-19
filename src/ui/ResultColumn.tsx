@@ -1,6 +1,6 @@
 import type { Decision, Item, Letter, Result } from '../shared/types';
 import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, ownersText, reliesOn, passes, stateWord, whereFrom, type Filter } from './items';
-import { Link, Marker } from './marks';
+import { Bar, Link, Marker } from './marks';
 import type { Change } from './Stage';
 import type { Answer, Problem } from './useAnalysis';
 import { PROBLEMS } from './words';
@@ -74,7 +74,6 @@ function Summary(props: Props) {
   const items = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
   const neverLinked = items.filter(isNeverLinked).length;
   const found = result.items.filter((item) => item.source === 'found' && item.state === 'checked');
-  const answered = found.filter((item) => item.answer).length;
   const twice = shown.filter((item) => item.evidence.length > 1).length;
   const unchecked = shown.filter((item) => item.state !== 'checked').length;
 
@@ -88,16 +87,17 @@ function Summary(props: Props) {
             : headline(items, props)}
       </h2>
       <p className="second">
-        {/* The panel next to the open item says it already. */}
-        {neverLinked > 0 && !open && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
+        {/* Not when the panel next to it or the headline says it already. */}
+        {neverLinked > 0 && !open && props.filter !== 'never' && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
         {ownersText(items, false)}
         {!checking && !picked && twice > 0 && ` ${count(twice, 'item')} ${twice === 1 ? 'relies' : 'rely'} on more than one sentence and ${twice === 1 ? 'counts' : 'count'} in each circle.`}
       </p>
-      {checking && <Progress
-          text={total === 0 ? 'Finding tickets and pages' : checked === 0 ? `AI is reading ${count(total, 'item')}` : `Checked ${checked} of ${total}`}
-          share={total ? checked / total : 0}
-          busy
-        />}
+      {checking && (
+        <div className="progress">
+          <p>{total === 0 ? 'Finding tickets and pages' : checked === 0 ? `AI is reading ${count(total, 'item')}` : `Checked ${checked} of ${total}`}</p>
+          <Bar share={total ? checked / total : 0} busy />
+        </div>
+      )}
       {!checking && problem && (
         <div className="problem">
           <p>
@@ -109,17 +109,12 @@ function Summary(props: Props) {
           </button>
         </div>
       )}
-      {!checking && !picked && found.length > 0 && (
-        <>
-          <Progress text={`${answered} of ${found.length} answered`} share={answered / found.length} />
-          {!open && (
-            <p className="second">
-              {answered < found.length
-                ? 'Answer the forgotten items first. Then pick a sentence to see what changing it would cost.'
-                : 'Pick a sentence to see what changing it would cost.'}
-            </p>
-          )}
-        </>
+      {!checking && !picked && !open && found.length > 0 && (
+        <p className="second">
+          {found.some((item) => !item.answer)
+            ? 'Answer the forgotten items first. Then pick a sentence to see what changing it would cost.'
+            : 'Pick a sentence to see what changing it would cost.'}
+        </p>
       )}
     </>
   );
@@ -142,17 +137,6 @@ function HowFar({ result, checking, picked }: Props) {
         </p>
       )}
     </>
-  );
-}
-
-function Progress({ text, share, busy }: { text: string; share: number; busy?: boolean }) {
-  return (
-    <div className="progress">
-      <p>{text}</p>
-      <div className={busy ? 'bar busy' : 'bar'}>
-        <div style={{ transform: `scaleX(${share})` }} />
-      </div>
-    </div>
   );
 }
 
@@ -234,6 +218,11 @@ function ItemDetail({ decision, result, item, open, onAnswer, onDetail }: Props 
             Not related
           </button>
         </div>
+      )}
+      {item.source === 'found' && item.answer === 'linked' && (
+        <button type="button" id="unlink" className="button" onClick={() => onAnswer(item, 'undo')}>
+          Unlink
+        </button>
       )}
       <div className="words" key={`why ${item.id}`}>
         {item.reason && <p>{item.reason}</p>}

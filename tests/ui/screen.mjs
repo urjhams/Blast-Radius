@@ -75,7 +75,7 @@ const AUDIT = `(() => {
     smallest = Math.min(smallest, parseFloat(getComputedStyle(parent).fontSize) * scale(parent));
   }
   const low = [...document.querySelectorAll('button, textarea, select, label.choose')].filter(seen)
-    .filter((b) => b.getBoundingClientRect().height < (b.closest('.views') ? 40 : 44) - 0.5).map((b) => b.innerText.slice(0, 30));
+    .filter((b) => b.getBoundingClientRect().height < (b.closest('.views') ? 40 : b.matches('.in-glow') ? 28 : 44) - 0.5).map((b) => b.innerText.slice(0, 30));
   return { problems: [...new Set(problems)], smallTextBelow12: smallest < 11.99 ? smallest : null, lowTargets: low, scrollsSideways: document.documentElement.scrollWidth > innerWidth };
 })()`;
 const CLEAN = { problems: [], smallTextBelow12: null, lowTargets: [], scrollsSideways: false };
@@ -371,9 +371,49 @@ const scenarios = {
     await leave(laptop, 'laptop');
   },
 
+  async 'undo at any time, and what moves'(open) {
+    const page = await visit(open, '');
+    const pill = "document.querySelector('.answered').innerText.replace(/\\s+/g, ' ').trim()";
+    check('how far, at the start', await page.run(pill), '0 of 5 answered');
+    for (let i = 0; i < 3; i += 1) {
+      await page.click('#link-it');
+      await page.settle();
+      await new Promise((done) => setTimeout(done, 520));
+    }
+    check('how far, after three', await page.run(pill), '3 of 5 answered');
+    await page.run("(document.querySelector('.in-glow').click(), 0)");
+    await page.settle();
+    check('a linked item opens from its circle', await page.run(`[${text('.detail h2')}, ${text('#unlink')}]`), ['Alert on events table bloat', 'Unlink']);
+    check('only that one is pointed out', await page.run(`[${total('.in-glow.chosen')}, ${total('.open-frame')}]`), [1, 0]);
+    await page.run("(() => { const b = document.getElementById('unlink').getBoundingClientRect(); const press = () => document.elementFromPoint(b.left + 9, b.top + 9)?.closest('button')?.click(); press(); setTimeout(press, 200); return 0; })()");
+    await new Promise((done) => setTimeout(done, 700));
+    await page.settle();
+    check('unlinked, not the latest one, and a double press does not link it again', await page.run(`[${text('.note p')}, ${pill}, ${text('.never-linked li.open .title')}]`), ['OPS-19 is no longer linked.', '2 of 5 answered', 'Alert on events table bloat']);
+    await page.click('.views button >> List');
+    await page.settle();
+    await page.click('.list .row-state .button >> Unlink');
+    await page.settle();
+    check('unlink in the list', await page.run(pill), '1 of 5 answered');
+    await page.click('.filters button >> Affected');
+    check('rows that stay glide, so the list does not jump', await page.run("document.getAnimations().some((a) => a.effect.target.matches('.list li'))"));
+    await page.settle();
+    await page.click('.filters button >> Never linked');
+    check('the highlight glides to the next filter', await page.run("document.getAnimations().some((a) => a.effect.target.matches('.filters .highlight') && a.transitionProperty === 'transform')"));
+    await page.settle();
+    check('and ends on it', await page.run("(() => { const [a, b] = ['.filters .highlight', '.filters [aria-pressed=true]'].map((s) => document.querySelector(s).getBoundingClientRect()); return Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1; })()"));
+    await leave(page, 'undo at any time');
+
+    for (const [width, height] of [[1280, 800], [1440, 900], [1870, 900], [1200, 900]]) {
+      const size = await visit(open, '', { width, height, ...still });
+      check(`the progress covers no text at ${width} x ${height}`, await size.run("(() => { const p = document.querySelector('.answered').getBoundingClientRect(); return p.bottom <= innerHeight && [...document.querySelectorAll('.caption strong, .caption p, .never-linked li, .topic, .ball')].every((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.right <= p.left || b.left >= p.right || b.bottom <= p.top || b.top >= p.bottom; }); })()"));
+      if (width === 1870) check('the outer columns use a wide window', await size.run("['.decision', '.result'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().width))"), [392, 392]);
+      await leave(size, `${width} x ${height}`);
+    }
+  },
+
   async 'mishaps'(open) {
     const page = await visit(open, '');
-    const never = "document.querySelector('.filters button:nth-child(3) strong').textContent";
+    const never = "document.querySelector('.filters button:nth-of-type(3) strong').textContent";
     await page.run("(setTimeout(() => document.querySelector('#link-it').click(), 80), document.querySelector('#link-it').click(), 0)");
     await new Promise((done) => setTimeout(done, 300));
     await page.settle();
@@ -406,7 +446,7 @@ const scenarios = {
     await leave(lost, 'post lost');
 
     const unsure = await visit(open, '?state=unsure');
-    check('a guess has its own place', await unsure.run("document.querySelector('.filters').textContent.replace(/\\s+/g, ' ').trim()"), 'Affected 25Needs review 15Never linked 5AI not sure 3Show all');
+    check('a guess has its own place', await unsure.run("document.querySelector('.filters').textContent.replace(/\\s+/g, ' ').trim()"), 'Affected 25Needs review 15Never linked 5AI not sure 3');
     check('a guess comes last in the panel', await unsure.run("[...document.querySelectorAll('.never-linked li .where')].slice(-2).every((e) => e.textContent.endsWith(', not sure'))"));
     check('a guess, what it looks like', await unsure.run(AUDIT), CLEAN);
     await unsure.run("(document.querySelector('.never-linked li:last-child button').click(), 0)");

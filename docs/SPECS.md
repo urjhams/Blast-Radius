@@ -182,7 +182,7 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | BH-003 | Items are being checked | Counts and names fill in. "Checked 16 of 40" |
 | BH-004 | Opened again on the same page version | The saved result shows at once with its date and "Check again" |
 | BH-005 | Something nobody linked was found | The first one is open with no click needed: its quote in the panel, the reason and two buttons in the column next to it. One click opens another |
-| BH-006 | Link it | Jira gets a link to the page, the item flies into the circle, Undo removes it |
+| BH-006 | Link it | Jira gets a link to the page, the item flies into the circle, Undo removes it. Later, "Unlink" does the same from the circle or the list |
 | BH-007 | Not related | It leaves and stays away next time. Undo brings it back, and later "Bring it back" at the end of the list |
 | BH-008 | A ball is picked | One camera move into that sentence. Escape or "see all" goes back |
 | BH-009 | What if this changes | Affected items light up, the plan fills in, nothing is saved |

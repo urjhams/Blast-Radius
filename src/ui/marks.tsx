@@ -39,6 +39,14 @@ export function Link({ url, children }: { url: string; children: ReactNode }) {
   );
 }
 
+export function Bar({ share, busy }: { share: number; busy?: boolean }) {
+  return (
+    <div className={busy ? 'bar busy' : 'bar'}>
+      <div style={{ transform: `scaleX(${share})` }} />
+    </div>
+  );
+}
+
 export function Brand() {
   return (
     <span className="brand">

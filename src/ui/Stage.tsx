@@ -15,7 +15,6 @@ import {
   hotRadius,
   panelRows,
   placesFor,
-  obstaclesFor,
   threadPath,
   throughCamera,
   zoomLeftRows,
@@ -39,6 +38,8 @@ interface Props {
   /** Never linked and still to answer, in a fixed order. */
   toAnswer: Item[];
   open: Item | undefined;
+  /** What the result column shows when that is not the open item. */
+  detail: Item | null;
   /** True after a press on an item, which moves faster than the camera. */
   switching: boolean;
   justLinked: string | null;
@@ -73,8 +74,6 @@ export function Stage(props: Props) {
   const counted = items.filter((item) => passes(item, filter));
   const unplaced = items.filter((item) => item.evidence.length === 0);
   const gap = open && gapOf(open, found, sentences, places);
-  const glows = sentences.map((s, i) => glowRadius(linked.filter((item) => reliesOn(item, s.id)).length, places[i]!));
-  const inTheWay = obstaclesFor(places, glows, sentences.findIndex((s) => s.id === open?.evidence[0]?.sentence));
 
   return (
     <section
@@ -119,7 +118,7 @@ export function Stage(props: Props) {
             <g className="thread" key={open.id}>
               <circle className="gap" cx={gap.x} cy={gap.y} r="7" />
               <path
-                d={threadPath({ x: gap.x + 8, y: gap.y }, { x: FRAME.x, y: openY }, inTheWay).d}
+                d={threadPath({ x: gap.x + 8, y: gap.y }, { x: FRAME.x, y: openY })}
               />
             </g>
           )}
@@ -146,9 +145,17 @@ export function Stage(props: Props) {
           if (!at) return null;
           const from = cssVars({ '--from-x': `${SLOT.markerX - at.x}px`, '--from-y': `${openY - at.y}px` });
           return (
-            <span key={item.id} className={['in-glow', item.id === justLinked && 'fly', !passes(item, filter) && 'dim'].filter(Boolean).join(' ')} style={{ left: at.x, top: at.y, ...from }}>
+            <button
+              key={item.id}
+              type="button"
+              title={item.title}
+              aria-label={`${item.title}, linked. See it or unlink it`}
+              className={['in-glow', item.id === justLinked && 'fly', item === props.detail && 'chosen', !passes(item, filter) && 'dim'].filter(Boolean).join(' ')}
+              style={{ left: at.x, top: at.y, ...from }}
+              onClick={() => props.onDetail(item)}
+            >
               <Marker item={item} />
-            </span>
+            </button>
           );
         })}
       </div>

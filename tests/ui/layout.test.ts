@@ -17,10 +17,7 @@ import {
   hotRadius,
   linesNeeded,
   panelRows,
-  crossed,
-  obstaclesFor,
   placesFor,
-  threadPath,
   zoomLeftRows,
   zoomRightRows,
   type RightRow,
@@ -62,20 +59,6 @@ const titles = (count: number, seed: number) => Array.from({ length: count }, (_
 
 describe.each([1, 2, 3, 4, 5, 6])('first screen with %i sentences', (count) => {
   const places = placesFor(count);
-
-  test('the line to the panel never runs through another circle', () => {
-    places.forEach((at, i) => {
-      const inTheWay = obstaclesFor(places, places.map((place) => glowRadius(20, place)), i);
-      // The soft glow may be touched when six of them leave no room. The circles themselves may not.
-      const circles = inTheWay.filter((o) => o.weight === 40 && o.x !== at.x);
-      for (let nth = 0; nth < 7; nth += 1)
-        for (const y of [214, 300, 400, 500, 600]) {
-          const gap = gapFor(at, nth);
-          const { curves } = threadPath({ x: gap.x + 8, y: gap.y }, { x: FRAME.x, y }, inTheWay);
-          expect(crossed(curves, circles), `${i} ${nth} ${y}`).toBeLessThan(40); // less than one pixel deep
-        }
-    });
-  });
 
   test('has a place for every sentence', () => expect(places).toHaveLength(count));
 

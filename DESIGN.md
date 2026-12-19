@@ -69,11 +69,11 @@ Three columns at 1440 wide, 24 px page padding, 16 px gaps.
 
 | Column | Width | Holds |
 |---|---|---|
-| Decision | 264 | title, the sentences, "What if this changes?" |
+| Decision | 264 to 380 | title, the sentences, "What if this changes?" |
 | Stage | 832 x 820 | the map, or the list |
-| Result | 264 | the headline count and progress, then the open item, or the plan |
+| Result | 264 to 380 | the headline count, then the open item, or the plan |
 
-At 1280 px the outer columns shrink to 208 and the page padding to 8. Below 1264 px the result moves under the decision. Below 1180 px the list opens first and the columns stack. The map stays one press away.
+On a wide window the outer columns grow with it, up to 380. At 1280 px they shrink to 208 and the page padding shrinks to 8. Below 1264 px the result moves under the decision. Below 1180 px the list opens first and the columns stack. The map stays one press away.
 
 ### First screen
 
@@ -85,7 +85,9 @@ At 1280 px the outer columns shrink to 208 and the page padding to 8. Below 1264
 - Panel: x 540, y 120, width 290, radius 14, 1.5 px border. The heading, one line of help, then the items.
 - The first item in the panel is open: a frame around it, and its quote below its name. Nothing else. One press opens another item.
 - **The panel points, the result column explains.** There stand the state, the two buttons, the reason and every sentence the item relies on. Only the words change from item to item, so **the buttons never move** while someone works through the list. Two lines are kept free for the name. A longer name pushes the buttons down.
-- A yellow line runs from the open item to a small dashed gap in the glow of the sentence it belongs to.
+- One plain curve in `--ai` runs from the open item to a small dashed gap in the glow of the sentence it belongs to. It may pass behind another circle.
+- A linked item stays in its gap as a solid ring. Pressing it shows the item with "Unlink", so every link can be taken back at any time, not only the latest. The list has the same button.
+- "2 of 5 answered" with its bar stands at the bottom edge of the window, on the map and in the list.
 - At most 6 items show. Then "8 more in the list", which opens the list filtered to never linked.
 
 Four sentences are placed at A 332,272, B 362,486, C 206,528, D 118,368. Other counts from 1 to 6 get their own fixed places. Positions never change between visits, so people learn where things are.
@@ -96,7 +98,7 @@ Affected, Needs review and Never linked in the header filter what is on screen, 
 
 - The circles count only what passes, the rings take that one colour, and the other glow steps back.
 - Items that do not pass dim to 40% and stay where they are. Pressing one opens it and ends the filter.
-- A second press, "Show all" or Escape ends the filter. A preview starts without one.
+- A second press or Escape ends the filter. A preview starts without one.
 
 ### Zoomed into one sentence
 
@@ -115,7 +117,7 @@ Nothing is saved. The sentence is struck through, the ball turns `--hot`, lines 
 
 ## Motion
 
-CSS only. Transforms and opacity only, with one exception: the frame and the panel also change height. Every animation can be replayed and none blocks a click.
+CSS only. Transforms and opacity only, with one exception: the frame, the panel and the highlight of a button also change size. Every animation can be replayed and none blocks a click.
 
 | Moment | What moves | Time |
 |---|---|---|
@@ -124,7 +126,7 @@ CSS only. Transforms and opacity only, with one exception: the frame and the pan
 | What if this changes | strike through, wave from the ball, lines in order | 200 ms, then 45 ms per item, 976 ms measured |
 | Link it | the item flies into the gap in its glow and the count goes up | 500 ms |
 | Open another item | the frame glides there, the old quote fades out, then the new one and the words on the right fade in | 280 ms |
-| Filter | glows step back | 300 ms |
+| Filter | the highlight glides to the pressed button, glows step back, rows in the list that stay glide to their new place and others fade in | 280 ms |
 
 Easing: `cubic-bezier(.25,.75,.15,1)`. With Reduce Motion on, everything jumps to the final state.
 
@@ -155,7 +157,7 @@ A button keeps its name through the whole flow. Errors say what happened and wha
 ## Access
 
 - Every control works by keyboard, in reading order. After an answer, focus stays on "Link it" for the next item.
-- Targets are at least 44 px high. The map/list switch is 40 px.
+- Targets are at least 44 px high. The map/list switch is 40 px. A linked item in a glow is 28 px, and the list has the same action at 44.
 - The map is a section with a label. Each ball reads as "Sentence B, 12 items, 4 affected. Zoom in".
 - Results of an action are announced politely, for example "OPS-19 is linked. Undo".
 

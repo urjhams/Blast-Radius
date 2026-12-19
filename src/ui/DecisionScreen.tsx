@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Calls, PostOutcome } from '../shared/api';
 import type { Item, Letter } from '../shared/types';
+import { Choices } from './Choices';
 import { CommentReview } from './CommentReview';
 import { DecisionColumn } from './DecisionColumn';
 import { ItemList } from './ItemList';
 import { byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, type Filter } from './items';
-import { Brand } from './marks';
+import { Bar, Brand } from './marks';
 import { ResultColumn, affectedBy } from './ResultColumn';
 import { Stage, type Change } from './Stage';
 import type { Answer, useAnalysis } from './useAnalysis';
@@ -145,10 +146,14 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   async function answer(item: Item, next: Answer) {
     setSwitching(true);
     if (next === 'undo') {
+      // "Link it" may appear under the pointer, and a double press must not link the item again.
+      movedAt.current = performance.now();
       setOpenId(item.id);
+      if (view === 'map') setDetailId(null);
+      if (!passes({ ...item, answer: null }, filter)) setFilter(null);
       focusNext.current = () =>
         document.getElementById('link-it') ?? document.querySelector<HTMLElement>('[data-link-it]') ?? document.getElementById('list-title');
-      setNote({ text: item.state === 'checked' ? `${item.key} is back.` : `${item.key} will be in the next check.` });
+      setNote({ text: item.answer === 'linked' ? `${item.key} is no longer linked.` : item.state === 'checked' ? `${item.key} is back.` : `${item.key} will be in the next check.` });
     } else {
       if (isDoublePress()) return;
       const inList = [...document.querySelectorAll('[data-link-it]')];
@@ -252,7 +257,6 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       checking={checking}
       picked={picked}
       filter={filter}
-      onAllItems={() => showList(null)}
       onDetail={showDetail}
       onAnswer={answer}
     />
@@ -266,7 +270,9 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         play={play}
         filter={filter}
         toAnswer={toAnswer}
-        open={open}
+        // One thing is pointed out at a time: what the column on the right explains.
+        open={!detail || detail === open ? open : undefined}
+        detail={detail}
         switching={switching}
         justLinked={justLinked}
         arriving={arriving}
@@ -277,6 +283,9 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       />
     </div>
   );
+
+  const found = result?.items.filter((item) => item.source === 'found' && item.state === 'checked') ?? [];
+  const answered = found.filter((item) => item.answer).length;
 
   const outcome = result && (shown.length > 0 || checking) && (
     <ResultColumn
@@ -311,7 +320,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       <header>
         <Brand />
         {result && (
-          <div className="filters" role="group" aria-label="Show only">
+          <Choices className="filters" label="Show only">
             {FILTERS.filter(({ id }) => id !== 'unsure' || shown.some((item) => passes(item, id))).map(({ id, word }) => (
               <button
                 key={id}
@@ -325,22 +334,18 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
                 {word} <strong>{inScope.filter((item) => passes(item, id)).length}</strong>
               </button>
             ))}
-            {/* Keeps its room, so the filters do not move under the pointer. */}
-            <button type="button" className="show-all" style={{ visibility: filter ? 'visible' : 'hidden' }} onClick={() => show(view, null)}>
-              Show all
-            </button>
-          </div>
+          </Choices>
         )}
         <div className="views">
           {result && (
-            <div role="group" aria-label="View">
+            <Choices label="View">
               <button type="button" aria-pressed={view === 'map' && !reviewing} onClick={() => show('map')}>
                 Map
               </button>
               <button type="button" aria-pressed={view === 'list' && !reviewing} onClick={() => show('list')}>
                 List
               </button>
-            </div>
+            </Choices>
           )}
         </div>
       </header>
@@ -364,6 +369,14 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         {/* Stacked columns put the result above the long list, in reading order too. Below the map, next to the items it explains. */}
         {narrow && view === 'list' ? [outcome, stage] : [stage, outcome]}
       </main>
+      {step === 'done' && !reviewing && found.length > 0 && (
+        <div className="answered">
+          <p>
+            {answered} of {found.length} answered
+          </p>
+          <Bar share={answered / found.length} />
+        </div>
+      )}
     </div>
   );
 }

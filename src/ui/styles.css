@@ -143,9 +143,38 @@ header {
   font-size: 15px;
   font-weight: 500;
 }
-.views button[aria-pressed='true'] {
-  background: var(--act);
+.toggles {
+  position: relative;
+}
+.toggles button {
+  position: relative;
+  transition:
+    color 200ms,
+    border-color 200ms;
+}
+.toggles button[aria-pressed='true'] {
+  border-color: transparent;
   color: var(--onact);
+}
+.highlight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 6px;
+  background: var(--act);
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.filters .highlight {
+  border-radius: 22px;
+}
+.highlight.shown {
+  opacity: 1;
+}
+.highlight.glides {
+  transition:
+    transform var(--switch) var(--ease),
+    width var(--switch) var(--ease);
 }
 .filters {
   display: flex;
@@ -160,24 +189,12 @@ header {
   padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 22px;
-  background: var(--panel);
   font-size: 15px;
 }
-.filters button:hover {
+.filters button:not([aria-pressed='true']):hover {
   border-color: var(--ink);
 }
-.filters button[aria-pressed='true'] {
-  border-color: var(--act);
-  background: var(--act);
-  color: var(--onact);
-}
-.filters .show-all {
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
+
 .sign {
   width: 16px;
   height: 16px;
@@ -199,6 +216,11 @@ header {
   stroke-dasharray: 4.2 2.6;
 }
 
+.filters .sign * {
+  transition:
+    stroke 200ms,
+    fill 200ms;
+}
 .filters [aria-pressed='true'] .sign * {
   stroke: var(--onact);
 }
@@ -208,7 +230,7 @@ header {
 
 main {
   display: grid;
-  grid-template-columns: minmax(220px, 264px) 832px minmax(220px, 264px);
+  grid-template-columns: minmax(220px, 380px) 832px minmax(220px, 380px);
   grid-template-rows: auto 1fr;
   justify-content: space-between;
   column-gap: 16px;
@@ -245,6 +267,10 @@ main {
   }
 }
 @media (max-width: 1263px) {
+  .answered {
+    left: auto;
+    right: 312px;
+  }
   .screen {
     padding: 10px 16px;
   }
@@ -277,6 +303,13 @@ main {
   .review,
   .notice {
     grid-area: auto;
+  }
+}
+
+@media (max-width: 1179px) {
+  .answered {
+    left: calc(50% - 93px);
+    right: auto;
   }
 }
 
@@ -636,7 +669,39 @@ button:focus-visible .title {
   color: var(--ink);
 }
 .in-glow {
-  margin: -12px 0 0 -12px;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  padding: 2px;
+  border-radius: 50%;
+  pointer-events: auto;
+}
+.zoomed .in-glow {
+  pointer-events: none;
+}
+.in-glow:hover,
+.in-glow.chosen {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 34%, transparent);
+}
+/* At the bottom edge of the window, between the caption of the circle and the panel. It only shows something, so a press goes through it. */
+.answered {
+  position: fixed;
+  z-index: 3;
+  bottom: 10px;
+  left: calc(50% - 69px);
+  width: 186px;
+  padding: 6px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  text-align: center;
+  pointer-events: none;
+}
+.answered .bar {
+  margin: 4px 0 0;
 }
 .fly {
   animation: arrive 500ms var(--ease) both;
@@ -1065,6 +1130,9 @@ button:focus-visible .title {
   width: 100%;
   animation: appear 180ms ease-out both;
 }
+.result .second + .second {
+  margin-top: 12px;
+}
 /* Everything above the two buttons keeps its height, so they stay put from item to item. */
 .with-item > h2 {
   min-height: 60px;
@@ -1072,9 +1140,6 @@ button:focus-visible .title {
 .with-item .progress {
   margin-top: 12px;
   padding-top: 12px;
-}
-.with-item .progress .bar {
-  margin-bottom: 0;
 }
 .with-item > .note {
   display: flex;
@@ -1111,6 +1176,11 @@ button:focus-visible .title {
 .list,
 .review {
   min-width: 0;
+}
+/* Offsets count from here, and the last row can scroll clear of the progress. */
+.list {
+  position: relative;
+  padding-bottom: 70px;
 }
 .list > h2,
 .review > h2 {

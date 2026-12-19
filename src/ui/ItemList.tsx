@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { Item, Letter, Result, Sentence } from '../shared/types';
 import { FILTER_WORDS, byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, stateWord, whereFrom, type Filter } from './items';
 import { Marker } from './marks';
@@ -8,13 +9,12 @@ interface Props {
   checking: boolean;
   picked: Letter | null;
   filter: Filter;
-  onAllItems: () => void;
   onDetail: (item: Item) => void;
   onAnswer: (item: Item, answer: Answer) => void;
 }
 
 /** The map as text: same items, same actions. An item shows under every sentence it relies on, with that quote. */
-export function ItemList({ result, checking, picked, filter, onAllItems, onDetail, onAnswer }: Props) {
+export function ItemList({ result, checking, picked, filter, onDetail, onAnswer }: Props) {
   const items = byUrgency(result.items.filter((item) => isShown(item) && passes(item, filter) && (!picked || reliesOn(item, picked))));
   const groups = result.sentences
     .filter((s) => !picked || s.id === picked)
@@ -24,10 +24,30 @@ export function ItemList({ result, checking, picked, filter, onAllItems, onDetai
   const ruledOut = picked || filter ? [] : [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related');
   const twice = picked ? 0 : items.filter((item) => item.evidence.length > 1).length;
 
+  // Rows that stay glide to their new place, and the others fade in, so a filter reads as fewer rows and not as another page.
+  const list = useRef<HTMLElement>(null);
+  const places = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const before = places.current;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    places.current = new Map();
+    for (const row of list.current!.querySelectorAll<HTMLElement>('[data-row]')) {
+      const top = row.offsetTop;
+      const was = before.get(row.dataset.row!);
+      places.current.set(row.dataset.row!, top);
+      if (still || before.size === 0 || was === top) continue;
+      const far = was === undefined ? 0 : Math.max(-400, Math.min(400, was - top));
+      row.animate(was === undefined ? { opacity: [0, 1] } : { transform: [`translateY(${far}px)`, 'none'] }, {
+        duration: 280,
+        easing: 'cubic-bezier(0.25, 0.75, 0.15, 1)',
+      });
+    }
+  }, [filter, picked, result]);
+
   const row = (item: Item, sentence: Sentence | null) => {
     const quote = evidenceFor(item, sentence?.id ?? null)?.quote;
     return (
-      <li key={item.id}>
+      <li key={item.id} data-row={`${sentence?.id} ${item.id}`}>
         <Marker item={item} />
         <button type="button" onClick={() => onDetail(item)}>
           <span className="title">{item.title}</span>
@@ -61,28 +81,30 @@ export function ItemList({ result, checking, picked, filter, onAllItems, onDetai
               </button>
             </div>
           )}
+          {item.source === 'found' && item.answer === 'linked' && (
+            <div className="answers">
+              <button type="button" className="button" onClick={() => onAnswer(item, 'undo')}>
+                Unlink
+              </button>
+            </div>
+          )}
         </div>
       </li>
     );
   };
 
   return (
-    <section className="list" aria-label="List">
+    <section className="list" aria-label="List" ref={list}>
       <h2 id="list-title" tabIndex={-1}>
         {filter === null ? count(items.length, 'item') : `${count(items.length, 'item')} ${FILTER_WORDS[filter]}`}
       </h2>
       <p className="second">
         {twice > 0 && `${count(twice, 'item')} ${twice === 1 ? 'relies' : 'rely'} on more than one sentence and ${twice === 1 ? 'shows' : 'show'} under each. `}
         {notAffectedText(result)}
-        {filter !== null && (
-          <button type="button" className="text-button" onClick={onAllItems}>
-            Show all items
-          </button>
-        )}
       </p>
       {groups.map(({ sentence, items }) => (
         <section key={sentence.id} aria-label={`Sentence ${sentence.id}`}>
-          <h3>
+          <h3 data-row={sentence.id}>
             {sentence.id}. {sentence.text}
           </h3>
           <ul>{items.map((item) => row(item, sentence))}</ul>
