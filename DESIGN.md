@@ -1,0 +1,154 @@
+# Blast Radius design
+
+Status: locked on 2026-12-19. The source of truth for how the app looks, reads and moves.
+What it does is in [docs/SPECS.md](docs/SPECS.md). Reference pictures are in [docs/design](docs/design).
+
+## Destination
+
+We want a tech lead who is about to change a technical decision to see in seconds what relies on it, including the work nobody linked, and end up telling the right people before anything breaks.
+
+Two feelings: **certain** (every claim shows the sentence it comes from) and **in control** (nothing is written to Jira until they press the button).
+
+## The idea in one picture
+
+Inside the circle is what people linked. In the panel outside it is what everyone forgot.
+
+![First screen](docs/design/overview-dark.png)
+
+The decision is split into sentences, A to F. Each sentence is a ball inside the circle. A glow around the ball shows how much relies on it. Pick a ball and the circle grows until that one sentence fills the screen.
+
+## Colour
+
+Two themes follow the Confluence setting. Never use a raw hex in a component.
+
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `--bg` | #0B1F47 | #F3F6FC | page |
+| `--glow` | #16366F | #FFFFFF | soft light behind the stage |
+| `--panel` | #0F2856 | #FFFFFF | never linked panel, hover |
+| `--circle` | #1B3C78 | #FFFFFF | inside the circle, left half when zoomed |
+| `--line` | #3D5A97 | #B4C3E0 | borders, dividers, the rim when quiet |
+| `--ink` | #F3F7FF | #0F2657 | main text |
+| `--ink2` | #B4C6EA | #4A5F8C | secondary text, the rim, connecting lines |
+| `--disc` | #0A1936 | #FFFFFF | inside a ball |
+| `--hot` | #7A2E0E | #B23A08 | inside a ball whose sentence changes, with white text |
+| `--act` | #FFFFFF | #0F2657 | primary button |
+| `--onact` | #0B1F47 | #FFFFFF | text on the primary button |
+| `--hit` | #FF8F4D | #C2410C | affected |
+| `--rev` | #8FC1FF | #2F6FD0 | needs review |
+| `--ai` | #FFF3A0 | #5B2A86 | found by AI, never linked |
+
+Text contrast, worst case across page, glow, panel and circle: ink 10 dark and 13.5 light, ink2 6.2 dark and 5.9 light, hit 4.7 dark and 4.8 light, rev 5.7 dark and 4.5 light, ai 9.5 dark and 9.1 light. The floor is 4.5.
+
+**Colour never works alone.** Each state also has a shape and a word:
+
+| State | Colour | Shape | Word |
+|---|---|---|---|
+| Affected | `--hit` | filled round dot | Affected |
+| Needs review | `--rev` | hollow square | Needs review |
+| Never linked | `--ai` | dashed ring around the dot or square | Never linked |
+| Linked just now | `--ai` | solid ring | Linked |
+
+## Type
+
+Saira for everything, Saira Semi Condensed for item names and quotes on the map. Both are bundled with the app, so nothing loads from outside.
+
+| Use | Size and line | Weight |
+|---|---|---|
+| Decision title, result headline | 25/30 | 600 |
+| Panel heading | 20/26 | 600 |
+| Item name in the panel | 19/23 | 500 |
+| Sentence, body | 16/22 | 400 |
+| Quote | 15/20 | 400 |
+| Key, owner, notes | 13 or 14/20 | 400 |
+| Smallest allowed | 12 | 400 |
+
+## Layout
+
+Three columns at 1440 wide, 24 px page padding, 16 px gaps.
+
+| Column | Width | Holds |
+|---|---|---|
+| Decision | 264 | title, the sentences, "What if this changes?" |
+| Stage | 832 x 820 | the map, or the list |
+| Result | 264 | the headline count, progress, then the plan |
+
+Below 1180 px the list opens first and the columns stack. The map stays one press away.
+
+### First screen
+
+- Circle: centre 254,410, radius 250, 1.5 px rim in `--ink2`. Flat, with no shadow and no sphere shading.
+- Core: the total count at 240,412, radius 34.
+- Balls: radius 27, a ring split by share of affected and needs review, the letter and count inside, the topic and "10 of 17 affected" below.
+- Glow: 9 stacked discs of `--rev` at 7% and 7 of `--hit` at 16%. Outer radius grows with the number of items. It is a feeling, not a measure, so the number is always printed.
+- Straight lines join the core to each ball, behind everything.
+- Panel: x 540, y 120, width 290, radius 14, 1.5 px border. The heading, one line of help, then the items.
+- The first item in the panel is open: name, key, owner, quote, and the two buttons. The open item always takes the height of the tallest one, so **the buttons never move** while someone works through the list.
+- A yellow line runs from the open item to a small dashed gap in the glow of the sentence it belongs to.
+- At most 6 items show. Then "8 more in the list", which opens the list filtered to never linked.
+
+Four sentences are placed at A 332,272, B 362,486, C 206,528, D 118,368. Other counts from 1 to 6 get their own fixed places. Positions never change between visits, so people learn where things are.
+
+### Zoomed into one sentence
+
+![Zoomed in](docs/design/zoom-dark.png)
+
+- The circle has grown into the left half. A thin line at x 450 divides the stage.
+- Left: items people linked, affected first. Right: never linked, with quotes and buttons.
+- The sentence ball stands on the line at 450,410, radius 56. The small "40, see all" ball above it goes back.
+- At 12 or more items on one side, show 11 and "N more in the list".
+
+### A sentence changes
+
+![What if this changes](docs/design/change-dark.png)
+
+Nothing is saved. The sentence is struck through, the ball turns `--hot`, lines light up one after another, and the result column becomes the plan: who to tell, about what, and the quote that proves it.
+
+## Motion
+
+CSS only. Transforms and opacity only. Every animation can be replayed and none blocks a click.
+
+| Moment | What moves | Time |
+|---|---|---|
+| Opening | never linked items leave their sentence and land in the panel, then names appear | 1100 ms, once |
+| Zoom in or out | one camera move: the circle grows or shrinks, items travel with it | 700 ms |
+| What if this changes | strike through, wave from the ball, lines in order | 200 ms, then 45 ms per item, 976 ms measured |
+| Link it | the item flies into the gap in its glow and the count goes up | 500 ms |
+| Open next item | quote fades in | 350 ms |
+
+Easing: `cubic-bezier(.25,.75,.15,1)`. With Reduce Motion on, everything jumps to the final state.
+
+## Words
+
+English, sentence case, plain verbs. Say what it is and what happens next.
+
+| Say | Not |
+|---|---|
+| Never linked | AI-suggested relationship |
+| Link it, Not related | Accept, Reject |
+| What if this changes? | Run simulation |
+| Draft 4 comments, then Post 4 comments | Submit |
+| We could not match a quote, so check this one yourself | Low confidence |
+| Jira is not connected. Ask a site admin to connect it. | Error 401 |
+
+A button keeps its name through the whole flow. Errors say what happened and what to do. Errors do not apologise.
+
+## Do and don't
+
+- Do show the number next to anything that only suggests an amount.
+- Do keep the list one press away, with the same items and the same actions.
+- Do say "Never linked" before anything else when there is something to check.
+- Don't add a second accent, a shadow, a gradient card, an emoji or an all caps label.
+- Don't cut a count silently. If something is hidden, say how many and where it is.
+- Don't show a claim without its quote.
+
+## Access
+
+- Every control works by keyboard, in reading order. After an answer, focus stays on "Link it" for the next item.
+- Targets are at least 44 px high. The map/list switch is 40 px.
+- The map is a section with a label. Each ball reads as "Sentence B, 12 items, 4 affected. Zoom in".
+- Results of an action are announced politely, for example "OPS-19 is linked. Undo".
+
+## Where this came from
+
+The full exploration is on the [design canvas](https://claude.ai/artifact/1dUSUa1K1DTb16JpkvhQ7r#page-round11), round 11, first board.
