@@ -1,6 +1,6 @@
 # Blast Radius design
 
-Status: locked on 2026-12-19. The source of truth for how the app looks, reads and moves.
+Status: locked on 2026-12-19, again after the last changes to the screen (production 2.3.0). Only bug fixes from here. The source of truth for how the app looks, reads and moves.
 What it does is in [docs/SPECS.md](docs/SPECS.md). Reference pictures are in [docs/design](docs/design).
 
 ## Destination
