@@ -9,6 +9,7 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:screen": "node tests/ui/screen.mjs",
     "check": "npm run typecheck && npm test && npm run build",
     "forge": "forge"
   },

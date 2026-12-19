@@ -1,0 +1,201 @@
+import type { Decision, Item, Letter, Result } from '../shared/types';
+import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, ownersText, reliesOn, stateWord, whereFrom } from './items';
+import { Link, Marker } from './marks';
+import type { Change } from './Stage';
+import type { Answer, Problem } from './useAnalysis';
+import { PROBLEMS } from './words';
+
+interface Props {
+  decision: Decision;
+  result: Result;
+  checking: boolean;
+  checked: number;
+  total: number;
+  problem: Problem | null;
+  picked: Letter | null;
+  changing: Change;
+  detail: Item | null;
+  note: { text: string; undo?: Item } | null;
+  reviewing: boolean;
+  onAnswer: (item: Item, answer: Answer) => void;
+  onDetail: (item: Item | null) => void;
+  onDraft: () => void;
+  onAffectedList: () => void;
+  onTryAgain: () => void;
+}
+
+const PLAN_ROWS = 6;
+
+export function ResultColumn(props: Props) {
+  const { note, detail, changing } = props;
+  return (
+    <section className="result" aria-label="Result">
+      {detail ? <ItemDetail {...props} item={detail} /> : changing ? <Plan {...props} /> : <Summary {...props} />}
+      <div role="status" className="note">
+        {note && <p>{note.text}</p>}
+        {note?.undo && (
+          <button type="button" id="undo" className="button" onClick={() => props.onAnswer(note.undo!, 'undo')}>
+            Undo
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Summary({ result, checking, checked, total, problem, picked, onTryAgain }: Props) {
+  const shown = result.items.filter(isShown);
+  const items = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
+  const neverLinked = items.filter(isNeverLinked).length;
+  const found = result.items.filter((item) => item.source === 'found' && item.state === 'checked');
+  const answered = found.filter((item) => item.answer).length;
+  const unchecked = shown.filter((item) => item.state !== 'checked').length;
+
+  return (
+    <>
+      <h2>
+        {checking && !picked
+          ? 'Checking what relies on this decision.'
+          : unchecked > 0 && unchecked === shown.length
+            ? `${count(unchecked, 'linked item')} not checked yet.`
+            : `${count(items.length, 'item')} ${items.length === 1 ? 'relies' : 'rely'} on ${picked ? `sentence ${picked}` : 'this decision'}.`}
+      </h2>
+      <p className="second">
+        {neverLinked > 0 && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
+        {ownersText(items, false)}
+      </p>
+      {checking && <Progress text={`Checked ${checked} of ${total}`} share={total ? checked / total : 0} />}
+      {!checking && problem && (
+        <div className="problem">
+          <p>
+            <strong>{PROBLEMS[problem.code].title}</strong> {unchecked > 0 && unchecked < shown.length && `${count(unchecked, 'linked item')} not checked yet. `}
+            {PROBLEMS[problem.code].next}
+          </p>
+          <button type="button" className="button" onClick={onTryAgain}>
+            Try again
+          </button>
+        </div>
+      )}
+      {!checking && !picked && found.length > 0 && (
+        <>
+          <Progress text={`${answered} of ${found.length} answered`} share={answered / found.length} />
+          <p className="second">
+            {answered < found.length
+              ? 'Answer the forgotten items first. Then pick a sentence to see what changing it would cost.'
+              : 'Pick a sentence to see what changing it would cost.'}
+          </p>
+        </>
+      )}
+      {!checking && result.found > result.checked && (
+        <p className="second">
+          Checked {result.checked} of {result.found}. The other {result.found - result.checked} were not looked at.
+        </p>
+      )}
+    </>
+  );
+}
+
+function Progress({ text, share }: { text: string; share: number }) {
+  return (
+    <div className="progress">
+      <p>{text}</p>
+      <div className="bar">
+        <div style={{ transform: `scaleX(${share})` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Who to tell, about what, and the quote that proves it. */
+function Plan({ decision, result, changing, reviewing, onDetail, onDraft, onAffectedList }: Props) {
+  const letter = changing === 'all' ? null : changing;
+  const affected = byUrgency(affectedBy(result, changing));
+  const neverLinked = affected.filter(isNeverLinked).length;
+  const tickets = affected.filter((item) => item.kind === 'jira').length;
+  const pages = affected.length - tickets;
+  return (
+    <div className="plan">
+      <h2>
+        {affected.length === 0
+          ? 'Changing this affects nothing we know of.'
+          : `Changing ${changing === 'all' ? 'all of it' : 'this'} affects ${count(affected.length, 'item')}.`}
+      </h2>
+      <p className="second">
+        {neverLinked > 0 && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
+        {ownersText(affected, true)} This is a preview. Nothing is saved.
+      </p>
+      {tickets > 0 && !reviewing && (
+        <button type="button" id="draft" className="button primary" onClick={onDraft}>
+          Draft {count(tickets, 'comment')}
+        </button>
+      )}
+      {pages > 0 && <p className="where">{count(pages, 'page')} in this plan. Comments go to Jira tickets only.</p>}
+      <ul>
+        {affected.slice(0, PLAN_ROWS).map((item) => (
+          <li key={item.id}>
+            <button type="button" onClick={() => onDetail(item)}>
+              <Marker item={item} />
+              <span>
+                <span className="title">{item.title}</span>
+                <span className="quote">“{evidenceFor(item, letter)?.quote}”</span>
+                <span className="where">{whereFrom(item, decision)}</span>
+                {isNeverLinked(item) && <strong className="where never">Never linked</strong>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {affected.length > PLAN_ROWS && (
+        <button type="button" className="button" onClick={onAffectedList}>
+          {affected.length - PLAN_ROWS} more in the list
+        </button>
+      )}
+    </div>
+  );
+}
+
+export const affectedBy = (result: Result, changing: Change) =>
+  result.items.filter((item) => isShown(item) && isAffected(item) && (changing === 'all' || (changing !== null && reliesOn(item, changing))));
+
+function ItemDetail({ decision, result, item, onAnswer, onDetail }: Props & { item: Item }) {
+  return (
+    <div className="detail">
+      <button type="button" id="detail-back" className="button" onClick={() => onDetail(null)}>
+        Back
+      </button>
+      <h2>{item.title}</h2>
+      <p className="state">
+        <Marker item={item} /> {stateWord(item)}
+        {item.source === 'found' && (item.answer === 'linked' ? ', linked' : ', never linked')}
+      </p>
+      <p className="where">
+        {whereFrom(item, decision)}
+        {item.status && `, ${item.status.toLowerCase()}`}
+      </p>
+      {item.reason && <p>{item.reason}</p>}
+      <p>
+        <Link url={item.url}>{item.kind === 'jira' ? `Open ${item.key} in Jira` : 'Open the page'}</Link>
+      </p>
+      {isNeverLinked(item) && (
+        <div className="answers">
+          <button type="button" className="button primary" onClick={() => onAnswer(item, 'link')}>
+            Link it
+          </button>
+          <button type="button" className="button" onClick={() => onAnswer(item, 'not_related')}>
+            Not related
+          </button>
+        </div>
+      )}
+      {item.evidence.length > 0 && <h3>What it relies on</h3>}
+      {item.evidence.map((e) => (
+        <div className="evidence" key={e.sentence}>
+          <p className="where">
+            {e.sentence}. {result.sentences.find((s) => s.id === e.sentence)?.text}
+          </p>
+          <p className="quote">“{e.quote}”</p>
+        </div>
+      ))}
+      {item.evidence.length === 0 && item.state === 'checked' && <p>We could not match a quote, so check this one yourself.</p>}
+    </div>
+  );
+}

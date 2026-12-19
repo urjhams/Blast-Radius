@@ -1,0 +1,144 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ErrorCode, Reply } from '../shared/api';
+import type { Decision, Item, Result } from '../shared/types';
+import { calls } from './calls';
+
+export interface Problem {
+  code: ErrorCode;
+  message: string;
+}
+interface State {
+  /** 'stopped' means there is nothing to show but the problem. */
+  step: 'opening' | 'checking' | 'done' | 'stopped' | 'home';
+  problem: Problem | null;
+  decision: Decision | null;
+  result: Result | null;
+  total: number;
+  checked: number;
+}
+export type Answer = 'link' | 'not_related' | 'undo';
+
+const AT_ONCE = 4;
+const START: State = { step: 'opening', problem: null, decision: null, result: null, total: 0, checked: 0 };
+const isLimit = (code: ErrorCode) => code === 'ai_limit' || code === 'daily_cap';
+const withAnswer = (result: Result, itemId: string, answer: Item['answer']): Result => ({
+  ...result,
+  items: result.items.map((item) => (item.id === itemId ? { ...item, answer } : item)),
+});
+
+/** Opens the page, drives the AI batches and keeps the answers. */
+export function useAnalysis() {
+  const [state, setState] = useState(START);
+  /** The run on screen and its batches that failed, so Try again repeats only those. */
+  const run = useRef<{ id: string; failed: number[] } | null>(null);
+  const lastAnswer = useRef<Promise<unknown>>(Promise.resolve());
+  const change = (part: Partial<State>) => setState((old) => ({ ...old, ...part }));
+  const changeResult = (update: (result: Result) => Result) =>
+    setState((old) => (old.result ? { ...old, result: update(old.result) } : old));
+
+  async function open() {
+    setState(START);
+    const reply = await calls.open();
+    if (!reply.ok) return change({ step: 'stopped', problem: reply });
+    const { place, jiraConnected, decision, saved } = reply.data;
+    if (place === 'home') return change({ step: 'home' });
+    if (!decision) return change({ step: 'stopped', problem: { code: 'no_access', message: '' } });
+    if (!jiraConnected) return change({ step: 'stopped', decision, problem: { code: 'no_jira', message: '' } });
+    if (saved?.decision.version === decision.version) return change({ step: 'done', decision, result: saved });
+    return start(decision);
+  }
+
+  async function start(decision: Decision) {
+    change({ step: 'checking', problem: null, decision, total: 0, checked: 0 });
+    const reply = await calls.start({ pageId: decision.pageId });
+    // An earlier result stays on screen when a new check cannot start.
+    if (!reply.ok) return setState((old) => ({ ...old, step: old.result ? 'done' : 'stopped', problem: reply }));
+    const { runId, batches, result } = reply.data;
+    run.current = { id: runId, failed: [] };
+    change({ result, total: result.items.length });
+    return check(runId, Array.from({ length: batches }, (_, i) => i), state.result);
+  }
+
+  async function check(runId: string, batches: number[], earlier: Result | null) {
+    const queue = [...batches];
+    const failed: number[] = [];
+    let problem: Problem | null = null;
+
+    async function work() {
+      for (let batch = queue.shift(); batch !== undefined; batch = queue.shift()) {
+        let reply = await calls.check({ runId, batch });
+        if (!reply.ok && !isLimit(reply.code)) reply = await calls.check({ runId, batch });
+        if (reply.ok) addChecked(reply.data);
+        else {
+          problem = reply;
+          failed.push(batch);
+          if (isLimit(reply.code)) failed.push(...queue.splice(0));
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: AT_ONCE }, work));
+
+    // Nothing new to save. An earlier result is worth more than a page of unchecked items.
+    if (problem && failed.length === batches.length) {
+      run.current = earlier ? null : { id: runId, failed };
+      return change(earlier ? { step: 'done', problem, result: earlier } : { step: 'done', problem });
+    }
+    run.current = { id: runId, failed };
+    const finished = await calls.finish({ runId });
+    setState((old) => {
+      if (!finished.ok || !old.result) return { ...old, step: 'done', problem: problem ?? (finished.ok ? null : finished) };
+      // Someone may have answered while the last batches were running.
+      const answers = new Map(old.result.items.map((item) => [item.id, item.answer]));
+      const items = finished.data.items.map((item) => ({ ...item, answer: answers.get(item.id) ?? item.answer }));
+      return { ...old, step: 'done', problem, result: { ...finished.data, items } };
+    });
+  }
+
+  function addChecked({ items, dropped, topics }: CheckedBatch) {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    setState((old) => {
+      if (!old.result) return old;
+      const droppedKeys = old.result.items.filter((item) => dropped.includes(item.id) && item.source === 'linked').map((item) => item.key);
+      return {
+        ...old,
+        checked: old.checked + items.length + dropped.length,
+        result: {
+          ...old.result,
+          notAffected: old.result.notAffected + droppedKeys.length,
+          notAffectedKeys: [...(old.result.notAffectedKeys ?? []), ...droppedKeys],
+          sentences: old.result.sentences.map((s) => ({ ...s, topic: topics?.find((t) => t.id === s.id)?.topic ?? s.topic })),
+          items: old.result.items
+            .filter((item) => !dropped.includes(item.id))
+            .map((item) => ({ ...(byId.get(item.id) ?? item), answer: item.answer })),
+        },
+      };
+    });
+  }
+
+  /** Tries the failed batches again, or the whole page when there is no run to continue. */
+  async function tryAgain() {
+    if (!state.decision) return open();
+    if (!run.current?.failed.length) return start(state.decision);
+    change({ step: 'checking', problem: null });
+    return check(run.current.id, run.current.failed, null);
+  }
+
+  /** Shows the answer at once and takes it back if Jira refuses. Answers are sent one after another. */
+  async function answer(item: Item, next: Answer): Promise<boolean> {
+    const shown = next === 'undo' ? null : next === 'link' ? 'linked' : 'not_related';
+    changeResult((result) => withAnswer(result, item.id, shown));
+    const call = lastAnswer.current.then(() =>
+      calls.answer({ pageId: state.decision!.pageId, itemId: item.id, answer: next }),
+    );
+    lastAnswer.current = call;
+    const reply: Reply<Item> = await call;
+    if (!reply.ok) changeResult((result) => withAnswer(result, item.id, item.answer));
+    return reply.ok;
+  }
+
+  useEffect(() => void open(), []);
+
+  return { ...state, open, start, tryAgain, answer };
+}
+
+type CheckedBatch = Extract<Awaited<ReturnType<typeof calls.check>>, { ok: true }>['data'];

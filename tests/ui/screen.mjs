@@ -1,0 +1,436 @@
+// Checks the screen in a real Chrome, against the fake calls.
+//   npx node tests/ui/screen.mjs            behaviours, overlaps, contrast, sizes, keyboard, Reduce Motion
+//   npx node tests/ui/screen.mjs perf       frames per second with 120 items, run it with nothing else running
+import { createServer } from 'vite';
+import { withChrome } from './chrome.mjs';
+
+const server = await createServer({ server: { port: 5199, hmr: false }, logLevel: 'error' });
+await server.listen();
+const address = server.resolvedUrls.local[0];
+
+let passed = 0;
+const failures = [];
+function check(name, actual, expected = true) {
+  if (JSON.stringify(actual) === JSON.stringify(expected)) passed += 1;
+  else failures.push(`${name}\n    got      ${JSON.stringify(actual)}\n    expected ${JSON.stringify(expected)}`);
+}
+
+const text = (selector) => `document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s+/g, ' ').trim()`;
+const total = (selector) => `document.querySelectorAll(${JSON.stringify(selector)}).length`;
+const focused = 'document.activeElement.id || document.activeElement.innerText';
+const linkButton = `(() => { const b = document.getElementById('link-it').getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })()`;
+
+/** Text that touches other text or leaves the stage, the smallest text, and the lowest button, as drawn. */
+const AUDIT = `(() => {
+  const stage = document.querySelector('.stage');
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const edge = stage?.getBoundingClientRect();
+  const problems = [];
+  const groups = !stage ? [] : [...stage.querySelectorAll('.topic, .ball, .core, .caption, .open-text, .answers, .never-linked li, .never-linked h2, .never-linked > p, .close-up li .name, .close-up h2, .more:not(.caption *), .in-glow')]
+    .filter(seen)
+    .map((group) => {
+      const name = group.className + ' ' + group.textContent.slice(0, 24);
+      if (group.matches('.ball, .core, .in-glow')) return { name, boxes: [group.getBoundingClientRect()], round: true };
+      const boxes = [];
+      const walk = document.createTreeWalker(group, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const parent = walk.currentNode.parentElement;
+        if (!seen(parent)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        const clip = parent.closest('.title, .quote, .where, strong')?.getBoundingClientRect();
+        for (const r of range.getClientRects()) {
+          const bottom = Math.min(r.bottom, clip ? clip.bottom : r.bottom);
+          if (bottom - r.top > 4) boxes.push({ left: r.left, right: Math.min(r.right, clip ? clip.right : r.right), top: r.top, bottom });
+        }
+      }
+      return { name, boxes };
+    });
+  const middle = (b) => [(b.left + b.right) / 2, (b.top + b.bottom) / 2];
+  for (const { name, boxes } of groups)
+    for (const b of boxes) if (b.left < edge.left - 1 || b.right > edge.right + 1 || b.top < edge.top - 1 || b.bottom > edge.bottom + 1) problems.push(name + ' leaves the stage');
+  groups.forEach((a, i) => groups.slice(i + 1).forEach((b) => {
+    for (const p of a.boxes) for (const q of b.boxes) {
+      if (a.round && b.round) {
+        const [x, y] = middle(p), [u, v] = middle(q);
+        if (Math.hypot(x - u, y - v) < (p.width + q.width) / 2 - 3) problems.push(a.name + ' over ' + b.name);
+      } else if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3) {
+        const round = a.round ? p : b.round ? q : null;
+        if (round) {
+          const box = round === p ? q : p, [x, y] = middle(round);
+          const dx = Math.max(box.left - x, 0, x - box.right), dy = Math.max(box.top - y, 0, y - box.bottom);
+          if (Math.hypot(dx, dy) > round.width / 2 - 2) continue;
+        }
+        problems.push(a.name + ' over ' + b.name);
+      }
+    }
+  }));
+  const scale = (e) => { let s = 1; for (let n = e; n; n = n.parentElement) { const t = getComputedStyle(n).transform; if (t !== 'none') s *= new DOMMatrix(t).a; } return s; };
+  let smallest = 99;
+  const colours = new Set();
+  const all = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (all.nextNode()) {
+    const parent = all.currentNode.parentElement;
+    if (!all.currentNode.data.trim() || parent.closest('script, style') || !seen(parent)) continue;
+    smallest = Math.min(smallest, parseFloat(getComputedStyle(parent).fontSize) * scale(parent));
+  }
+  const low = [...document.querySelectorAll('button, textarea, select, label.choose')].filter(seen)
+    .filter((b) => b.getBoundingClientRect().height < (b.closest('.views') ? 40 : 44) - 0.5).map((b) => b.innerText.slice(0, 30));
+  return { problems: [...new Set(problems)], smallTextBelow12: smallest < 11.99 ? smallest : null, lowTargets: low, scrollsSideways: document.documentElement.scrollWidth > innerWidth };
+})()`;
+const CLEAN = { problems: [], smallTextBelow12: null, lowTargets: [], scrollsSideways: false };
+
+/** Every text colour against every surface it can stand on. */
+const CONTRAST = `(() => {
+  const style = getComputedStyle(document.documentElement);
+  const light = (name) => {
+    const hex = style.getPropertyValue(name).trim().slice(1);
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const surfaces = ['--bg', '--glow', '--panel', '--circle'];
+  const pairs = [...['--ink', '--ink2', '--ai', '--hit', '--rev'].flatMap((c) => surfaces.map((s) => [c, s])), ['--ink', '--disc'], ['--onhot', '--hot'], ['--onact', '--act'], ['--onact', '--ink2']];
+  return pairs.map(([a, b]) => [a + ' on ' + b, +ratio(a, b).toFixed(2)]).sort((p, q) => p[1] - q[1])[0];
+})()`;
+
+async function visit(open, query, options) {
+  const page = await open(address + query, options);
+  await page.until(query.includes('empty') ? "document.querySelector('.notice')" : "document.querySelector('.stage:has(.ball), .list, .notice, .home section')");
+  await page.settle();
+  return page;
+}
+async function leave(page, name) {
+  check(`${name}: no error in the console`, page.errors, []);
+  await page.close();
+}
+
+/** Every size and state in one theme. Without motion, because only the end states are looked at here. */
+const still = { reducedMotion: true };
+async function looks(open, theme) {
+  for (const query of ['?items=40', '?items=60', '?items=120', '?sentences=1', '?sentences=2', '?sentences=3', '?items=60&sentences=5', '?items=60&sentences=6']) {
+    const page = await visit(open, `${query}&theme=${theme}`, still);
+    check(`${theme} ${query}: first screen`, await page.run(AUDIT), CLEAN);
+    for (const letter of 'ABCDEF'.slice(0, Number(/sentences=(\d)/.exec(query)?.[1] ?? 4))) {
+      await page.click(`#ball-${letter}`);
+      await page.settle();
+      check(`${theme} ${query}: zoomed into ${letter}`, await page.run(AUDIT), CLEAN);
+      await page.key('Escape');
+      await page.settle();
+    }
+    if (query === '?items=40') {
+      const [pair, ratio] = await page.run(CONTRAST);
+      check(`${theme}: contrast of at least 4.5, worst is ${pair}`, ratio >= 4.5);
+      console.log(`${theme}: lowest contrast ${ratio}, ${pair}`);
+      await page.click('.decision-foot button');
+      check(`${theme}: what if all of it changes`, await page.run(AUDIT), CLEAN);
+      await page.click('#draft');
+      check(`${theme}: comment review`, await page.run(AUDIT), CLEAN);
+      await page.click('.views button >> List');
+      check(`${theme}: list`, await page.run(AUDIT), CLEAN);
+    }
+    await leave(page, query);
+  }
+  for (const state of ['home', 'homeready', 'homeunfinished', 'nojira', 'noaccess', 'notext', 'empty']) {
+    const page = await visit(open, `?state=${state}&theme=${theme}`, still);
+    check(`${theme} ${state}`, await page.run(AUDIT), CLEAN);
+    await leave(page, state);
+  }
+}
+
+const scenarios = {
+  dark: (open) => looks(open, 'dark'),
+  light: (open) => looks(open, 'light'),
+
+  async 'widths'(open) {
+    for (const width of [1920, 1366, 1280, 1180, 1000, 420]) {
+      const page = await visit(open, '', { width, ...still });
+      check(`${width} px wide`, (await page.run(AUDIT)).scrollsSideways, false);
+      check(`${width} px opens the ${width < 1180 ? 'list' : 'map'}`, await page.run(total(width < 1180 ? '.list' : '.stage')), 1);
+      await leave(page, String(width));
+    }
+  },
+
+  async 'answers'(open) {
+    // BH-005, BH-006, BH-007: same place for the buttons, through every answer.
+    const page = await visit(open, '?items=60');
+    check('BH-005 open at once, with its quote', await page.run(text('.open-text')), 'Alert on events table bloat OPS-19, Luca Rossi (sample) “Page on-call when the events table passes 400 GB.” Relies on A, one Postgres table');
+    check('BH-016 the rest is counted', await page.run(text('.never-linked > .more')), '8 more in the list');
+    const place = await page.run(linkButton);
+    for (let i = 0; i < 14; i += 1) {
+      check(`the buttons stay put, answer ${i + 1}`, await page.run(linkButton), place);
+      await page.click(i % 3 === 2 ? '.open-item .button >> Not related' : '#link-it');
+      await page.settle();
+      if (i < 13) check(`focus is on Link it after answer ${i + 1}`, await page.run(focused), 'link-it');
+    }
+    check('nothing left', await page.run(text('#never-linked-title')), 'Nothing left to link');
+    check('focus after the last answer', await page.run(focused), 'never-linked-title');
+    check('linked count went up by 10', await page.run(text('.caption strong')), 'Linked by people, 56');
+    check('10 linked items show in the glow', await page.run(total('.in-glow')), 10);
+    check('after 14 answers', await page.run(AUDIT), CLEAN);
+    await page.click('#undo');
+    await page.settle();
+    check('undo brings it back', await page.run(text('#never-linked-title')), 'Never linked, 1');
+    check('focus after undo', await page.run(focused), 'link-it');
+    await leave(page, 'answers');
+
+    const zoomed = await visit(open, '?items=120');
+    await zoomed.click('#ball-A');
+    await zoomed.settle();
+    const zoomedPlace = await zoomed.run(linkButton);
+    for (let i = 0; i < 6; i += 1) {
+      check(`zoomed in, the buttons stay put, answer ${i + 1}`, await zoomed.run(linkButton), zoomedPlace);
+      await zoomed.click('#link-it');
+      await zoomed.settle();
+    }
+    check('zoomed in, nothing left', await zoomed.run(text('#never-linked-title')), 'Nothing left to link');
+    await leave(zoomed, 'zoomed answers');
+  },
+
+  async 'zoom, preview, comments'(open) {
+    const page = await visit(open, '?state=postfail');
+    await page.click('#ball-B');
+    await page.settle();
+    check('BH-008 zoomed in', await page.run(text('.result h2')), '12 items rely on sentence B.');
+    check('BH-008 left and right', await page.run(`[${text('.linked-title')}, ${text('#never-linked-title')}]`), ['Linked by people, 9', 'Never linked, 3']);
+    await page.key('Escape');
+    await page.settle();
+    check('BH-008 Escape goes back', await page.run(text('.result h2')), '40 items rely on this decision.');
+    check('focus stays on the ball', await page.run(focused), 'ball-B');
+    await page.click('#ball-B');
+    await page.settle();
+    await page.click('.core');
+    await page.settle();
+    check('BH-008 see all goes back', await page.run(text('.result h2')), '40 items rely on this decision.');
+    check('focus goes to the ball it came from', await page.run(focused), 'ball-B');
+
+    await page.click('.sentence-button >> B');
+    await page.settle();
+    await page.click('.sentence-actions button >> What if this changes?');
+    check('BH-009 plays an animation', await page.run('document.getAnimations().length > 4'));
+    await page.settle();
+    check('BH-009 plan', await page.run(text('.result h2')), 'Changing this affects 4 items.');
+    check('BH-009 four lines light up', await page.run(total('.close-up .lit')), 4);
+    check('BH-009 every row has its quote', await page.run("[...document.querySelectorAll('.plan li .quote')].every((q) => q.textContent.length > 12)"));
+    check('BH-009 what it looks like', await page.run(AUDIT), CLEAN);
+    await page.click('.sentence-actions button >> Play again');
+    check('the preview plays again', await page.run("document.getAnimations().some((a) => a.animationName === 'wave')"));
+    await page.settle();
+
+    await page.click('#draft');
+    check('BH-010 review', await page.run(text('#review-title')), 'Review 4 comments');
+    check('focus moves to the review', await page.run(focused), 'review-title');
+    await page.run(`(() => { const t = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'My own words'); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    check('BH-010 the text can be changed', await page.run("document.querySelector('textarea').value"), 'My own words');
+    await page.click('.review li:nth-child(4) .choose');
+    check('BH-010 the button counts the chosen ones', await page.run(text('.review .primary')), 'Post 3 comments');
+    await page.click('.review li:nth-child(4) .choose');
+    check('BH-010 nothing is posted yet', await page.run(total('.outcome')), 0);
+    await page.click('.review .primary');
+    await page.until("document.querySelector('.outcome')");
+    check('BH-011 two worked, two did not', await page.run(`[${text('#review-title')}, ${total('.outcome.failed')}, ${text('.review .primary')}]`), ['2 of 4 comments posted', 2, 'Post 2 comments']);
+    await page.click('.review li:last-child .choose');
+    check('the button says it creates a ticket', await page.run(text('.review .primary')), 'Post 2 comments and create 1 ticket');
+    await page.click('.review .primary');
+    await page.until("document.querySelectorAll('.outcome a').length === 5");
+    check('BH-011 only the failed ones were left to post', await page.run(`[${text('#review-title')}, ${total('.review .primary')}]`), ['4 of 4 comments posted', 0]);
+    await page.click('.review-foot button');
+    await page.settle();
+    check('back at the plan', await page.run(focused), 'draft');
+    await page.click('#draft');
+    check('nobody posts twice', await page.run(total('.review .primary')), 0);
+    await leave(page, 'comments');
+  },
+
+  async 'list'(open) {
+    const page = await visit(open, '');
+    const map = await page.run("[...document.querySelectorAll('.filters strong')].map((e) => e.textContent)");
+    await page.click('.views button >> List');
+    check('BH-018 same counts', await page.run("[...document.querySelectorAll('.filters strong')].map((e) => e.textContent)"), map);
+    const items = (extra = '') => `new Set([...document.querySelectorAll('.list li${extra}')].map((li) => li.querySelector('.where').textContent)).size`;
+    check('BH-018 same items', await page.run(items()), 40);
+    check('BH-018 items per sentence', await page.run("[...document.querySelectorAll('.list section')].map((s) => s.querySelectorAll('li').length)"), [17, 12, 8, 7]);
+    check('BH-018 five to answer', await page.run(items(':has([data-link-it])')), 5);
+    await page.click('[data-link-it]');
+    await page.settle();
+    check('BH-018 link it in the list', await page.run(text('.note')), 'OPS-19 is linked. Undo');
+    check('focus goes to the next Link it', await page.run("document.activeElement.matches('[data-link-it]')"));
+    await page.click('#undo');
+    await page.settle();
+    check('BH-018 undo in the list', await page.run(items(':has([data-link-it])')), 5);
+    await page.click('.filters button >> Never linked');
+    check('the list shows never linked only', await page.run(items()), 5);
+    await page.click('.sentence-button >> B');
+    await page.click('.sentence-actions button');
+    await page.settle();
+    check('BH-018 preview from the list', await page.run(text('.result h2')), 'Changing this affects 4 items.');
+    await page.click('.views button >> Map');
+    await page.settle();
+    check('the map keeps the sentence and the preview', await page.run(total('.close-up .lit')), 4);
+    await leave(page, 'list');
+  },
+
+  async 'states'(open) {
+    const first = await open(`${address}?state=first&items=60`);
+    const started = Date.now();
+    await first.until("document.querySelectorAll('.sentence').length === 4");
+    check('BH-002 sentences within 3 s', Date.now() - started < 3000);
+    await first.until("/Checked (8|16|24|32|40|48) of 60/.test(document.body.innerText)");
+    check('BH-003 counts fill in', await first.run("+document.querySelector('.filters strong').textContent > 0"));
+    check('BH-003 the map while checking', (await first.run(AUDIT)).lowTargets, []);
+    await first.until("document.querySelector('.checked-on')");
+    await first.settle();
+    check('BH-003 done', await first.run(text('.result h2')), '60 items rely on this decision.');
+    check('BH-003 done, what it looks like', await first.run(AUDIT), CLEAN);
+    await leave(first, 'first visit');
+
+    const saved = await visit(open, '');
+    check('BH-004 date, label and check again', await saved.run(text('.checked-on')), 'Sample data with a saved AI answer from 19 December 2026 at 09:00. Check again with AI');
+    await leave(saved, 'saved');
+
+    const limit = await visit(open, '?state=limit');
+    await limit.until("document.querySelector('.problem')");
+    check('BH-013 linked items still show', await limit.run("[...document.querySelectorAll('.list li')].filter((li) => li.innerText.includes('Not checked yet')).length"), 35);
+    check('BH-013 what happened', await limit.run(text('.problem')), 'The AI limit for this hour is reached. Linked items stay here. Try again in an hour. Try again');
+    check('BH-013 claims nothing it did not check', await limit.run(`[${text('.result h2')}, ${total('.checked-on')}]`), ['35 linked items not checked yet.', 0]);
+    await leave(limit, 'limit');
+
+    const kept = await visit(open, '?state=savedlimit');
+    await kept.click('.checked-on button');
+    await kept.until("document.querySelector('.problem')");
+    await kept.settle();
+    check('a failed new check keeps the earlier result', await kept.run(`[${text('.result h2')}, ${text('.checked-on .where')}]`), ['40 items rely on this decision.', 'Sample data with a saved AI answer from 19 December 2026 at 09:00.']);
+    await leave(kept, 'saved limit');
+
+    const partial = await visit(open, '?state=partial');
+    await partial.until("document.querySelector('.problem')");
+    await partial.settle();
+    check('BH-013 one batch failed', await partial.run(text('.problem strong')), 'The AI did not answer.');
+    check('what is missing from the map is counted', /^\d without a sentence, in the list$/.test(await partial.run(text('.caption .more'))));
+    check('one batch failed, what it looks like', await partial.run(AUDIT), CLEAN);
+    await partial.click('.caption .more');
+    check('focus moves to the list', await partial.run(focused), 'list-title');
+    await leave(partial, 'partial');
+
+    const dropped = await visit(open, '?state=dropped');
+    await dropped.until("document.querySelector('.checked-on')");
+    await dropped.click('.views button >> List');
+    check('items that are not affected are named', (await dropped.run(text('.list .second'))).includes('2 linked items checked, not affected: PAY-41, Runbook.'));
+    await leave(dropped, 'dropped');
+
+    for (const [state, title] of [
+      ['nojira', 'Jira is not connected.'],
+      ['noaccess', 'You cannot open this page or its tickets.'],
+      ['notext', 'This page has no decision text.'],
+      ['empty', 'Nothing relies on this decision.'],
+    ]) {
+      const page = await visit(open, `?state=${state}`);
+      check(`${state} says so`, await page.run(text('.notice h2')), title);
+      if (state === 'notext') check('BH-014 shows the heading', await page.run(text('.notice figure strong')), 'Decision');
+      if (state === 'empty') check('BH-015 how many were looked at', (await page.run(text('.notice p'))).includes('23 items'));
+      await leave(page, state);
+    }
+
+    const home = await visit(open, '?state=home');
+    await home.click('.home form button');
+    await home.until("document.querySelector('.home .answers a')");
+    check('BH-001 then Open ADR-012', await home.run(text('.home .answers a')), 'Open ADR-012');
+    await leave(home, 'home');
+
+    const unfinished = await visit(open, '?state=homeunfinished');
+    const choices = await unfinished.run("[...document.querySelectorAll('.home button')].map((b) => b.textContent)");
+    check('an unfinished sample offers both ways', choices, ['Continue creating the sample', 'Remove sample']);
+    await unfinished.click('.home form button');
+    await unfinished.until("document.querySelector('.home .answers a')");
+    await unfinished.click('.home button >> Remove sample');
+    check('removing asks first', await unfinished.run(focused), 'Keep it');
+    await unfinished.click('.home button >> Remove sample');
+    await unfinished.until("document.body.innerText.includes('40 items deleted.')");
+    await leave(unfinished, 'unfinished');
+  },
+
+  async 'keyboard and Reduce Motion'(open) {
+    const page = await visit(open, '', still);
+    const animations = () => page.run('new Promise((done) => requestAnimationFrame(() => done(document.getAnimations().length)))');
+    const tabTo = async (condition) => {
+      for (let i = 0; i < 90; i += 1) {
+        await page.key('Tab');
+        if (await page.run(condition)) return true;
+      }
+      return false;
+    };
+    check('tab reaches Link it', await tabTo("document.activeElement.id === 'link-it'"));
+    check('the focus can be seen', await page.run("getComputedStyle(document.activeElement).outlineStyle === 'solid'"));
+    for (let i = 0; i < 5; i += 1) await page.key('Enter');
+    check('five answers with Enter only', await page.run(text('#never-linked-title')), 'Nothing left to link');
+    check('Reduce Motion: no animation after answers', await animations(), 0);
+    await page.run('document.activeElement.blur()');
+    check('tab reaches ball B', await tabTo("document.activeElement.id === 'ball-B'"));
+    await page.key('Enter');
+    check('Reduce Motion: no animation after zoom', await animations(), 0);
+    check('zoomed in by keyboard', await page.run(text('.result h2')), '12 items rely on sentence B.');
+    await page.run("document.querySelector('.sentence-button[aria-pressed=true]').focus()");
+    await page.key('Tab');
+    await page.key(' ');
+    check('Reduce Motion: no animation in the preview', await animations(), 0);
+    check('tab reaches Draft', await tabTo("document.activeElement.id === 'draft'"));
+    await page.key('Enter');
+    check('tab reaches Post', await tabTo("document.activeElement.textContent === 'Post 4 comments'"));
+    await page.key('Enter');
+    await page.until("document.querySelectorAll('.outcome a').length === 4");
+    check('posted by keyboard', await page.run(text('#review-title')), '4 of 4 comments posted');
+    for (const expected of ['Changing this affects 4 items.', '40 items rely on this decision.']) {
+      await page.key('Escape');
+      check('Escape goes back one step', await page.run(text('.result h2')), expected);
+    }
+    await leave(page, 'keyboard');
+  },
+};
+
+async function performance(open) {
+  const measure = (selector) => `(async () => {
+    const times = [];
+    let on = true;
+    requestAnimationFrame(function tick(now) { times.push(now); if (on) requestAnimationFrame(tick); });
+    document.querySelector(${JSON.stringify(selector)}).click();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0)));
+    on = false;
+    const gaps = times.slice(1).map((t, i) => t - times[i]);
+    return { frames: gaps.length, ms: times.at(-1) - times[0], worst: Math.max(...gaps) };
+  })()`;
+  for (const slower of [1, 4]) {
+    const page = await visit(open, '?items=120');
+    await page.command('Emulation.setCPUThrottlingRate', { rate: slower });
+    const steps = { 'zoom in': '#ball-A', 'what if': '.sentence-actions button', 'zoom out': '.core' };
+    const results = Object.fromEntries(Object.keys(steps).map((name) => [name, []]));
+    for (let round = 0; round < 6; round += 1)
+      for (const [name, selector] of Object.entries(steps)) {
+        const result = await page.run(measure(selector));
+        if (round > 0) results[name].push(result);
+        await page.settle();
+      }
+    for (const [name, runs] of Object.entries(results)) {
+      const sum = (key) => runs.reduce((all, run) => all + run[key], 0);
+      const fps = (sum('frames') / sum('ms')) * 1000;
+      console.log(`processor ${slower}x slower, ${name}: ${fps.toFixed(0)} frames per second, longest frame ${Math.max(...runs.map((r) => r.worst)).toFixed(0)} ms, ${(sum('ms') / runs.length).toFixed(0)} ms`);
+      check(`${name} at ${slower}x stays above 50 frames per second`, fps > 50);
+    }
+    await page.close();
+  }
+}
+
+try {
+  if (process.argv[2] === 'perf') await withChrome(performance);
+  else
+    await Promise.all(
+      Object.entries(scenarios).map(([name, run]) =>
+        withChrome(run).catch((error) => failures.push(`${name} stopped: ${error.message}`)),
+      ),
+    );
+} finally {
+  await server.close();
+}
+failures.forEach((failure) => console.log(`FAILED ${failure}`));
+console.log(`${passed} checks passed, ${failures.length} failed`);
+process.exit(failures.length ? 1 : 0);
