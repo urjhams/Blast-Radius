@@ -122,6 +122,7 @@ CSS only. Transforms and opacity only, with one exception: the frame, the panel 
 
 | Moment | What moves | Time |
 |---|---|---|
+| Opening the app | the page stands there as in Confluence, its sentences get their letters, then the title and the sentences fly to the left column. A press or a key ends the reading | 1700 ms at least, then 1100 ms |
 | Loading | rings leave the dot of the app's sign, with one line that says what is going on. No empty map | 2100 ms, until there is a result |
 | Opening | never linked items leave their sentence and land in the panel, then names appear | 1100 ms, once |
 | Zoom in or out | one camera move: the circle grows or shrinks, items travel with it | 700 ms |

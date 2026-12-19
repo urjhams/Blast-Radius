@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ErrorCode, Reply } from '../shared/api';
-import type { Decision, Item, Result, Sentence } from '../shared/types';
+import type { Decision, Item, PageBlock, Result, Sentence } from '../shared/types';
 import { calls } from './calls';
 
 export interface Problem {
@@ -9,6 +9,8 @@ export interface Problem {
 }
 interface State {
   /** 'stopped' means there is nothing to show but the problem. */
+  /** The page as it stands, for the opening. */
+  page: { title: string; blocks: PageBlock[] } | null;
   step: 'opening' | 'checking' | 'done' | 'stopped' | 'home';
   problem: Problem | null;
   decision: Decision | null;
@@ -19,7 +21,7 @@ interface State {
 export type Answer = 'link' | 'not_related' | 'undo';
 
 const AT_ONCE = 4;
-const START: State = { step: 'opening', problem: null, decision: null, result: null, total: 0, checked: 0 };
+const START: State = { page: null, step: 'opening', problem: null, decision: null, result: null, total: 0, checked: 0 };
 const NOTHING_YET = { items: [], notAffected: 0, found: 0, checked: 0, savedAnswer: false, generatedAt: '' };
 const isLimit = (code: ErrorCode) => code === 'ai_limit' || code === 'daily_cap';
 const withAnswer = (result: Result, itemId: string, answer: Item['answer']): Result => ({
@@ -44,7 +46,8 @@ export function useAnalysis() {
     setState(START);
     const reply = await calls.open();
     if (!reply.ok) return change({ step: 'stopped', problem: reply });
-    const { place, jiraConnected, decision, sentences, saved } = reply.data;
+    const { place, jiraConnected, decision, sentences, page = null, saved } = reply.data;
+    change({ page });
     if (place === 'home') return change({ step: 'home' });
     if (!decision) return change({ step: 'stopped', problem: { code: 'no_access', message: '' } });
     if (!jiraConnected) return change({ step: 'stopped', decision, problem: { code: 'no_jira', message: '' } });

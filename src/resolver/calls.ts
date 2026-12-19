@@ -3,6 +3,7 @@ import { route } from '@forge/api';
 import { buildPrompt, readAnswer } from '../core/judge';
 import { keys } from '../core/keys';
 import { batchesOf, ITEM_LIMIT, joinResult, judgeBatch, mergeBatches, withAnswers, type Answers, type Batch, type Run } from '../core/result';
+import { pageBlocks } from '../core/page';
 import { decisionSentences, firstWords } from '../core/sentences';
 import { textToAdf } from '../core/text';
 import type { Calls, PostOutcome, Reply } from '../shared/api';
@@ -79,9 +80,9 @@ async function open(visit: Visit, _input: Input, context: any): Promise<Data<'op
   if (!content?.id) return { place: 'home', jiraConnected: await jiraConnected(visit), decision: null, saved: null };
   if (content.type === 'blogpost') throw new Problem('bad_input', 'Blast Radius works on pages, not on blog posts.');
   const pageId = readId(String(content.id));
-  const [connected, { decision, storage }] = await Promise.all([jiraConnected(visit), readPage(visit, pageId)]);
+  const [connected, { decision, title, storage }] = await Promise.all([jiraConnected(visit), readPage(visit, pageId)]);
   const saved = await readResult(visit, pageId);
-  return { place: 'page', jiraConnected: connected, decision, sentences: lettered(decisionSentences(storage)), saved: saved?.decision.version === decision.version ? saved : null };
+  return { place: 'page', jiraConnected: connected, decision, sentences: lettered(decisionSentences(storage)), page: { title, blocks: pageBlocks(storage) }, saved: saved?.decision.version === decision.version ? saved : null };
 }
 
 async function start(visit: Visit, input: Input): Promise<Data<'start'>> {

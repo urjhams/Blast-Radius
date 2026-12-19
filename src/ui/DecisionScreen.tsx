@@ -7,6 +7,7 @@ import { CommentReview } from './CommentReview';
 import { DecisionColumn } from './DecisionColumn';
 import { ItemList } from './ItemList';
 import { byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, type Filter } from './items';
+import { Sheet, useIntro } from './Intro';
 import { Loading } from './Loading';
 import { Bar, Brand } from './marks';
 import { ResultColumn, affectedBy } from './ResultColumn';
@@ -14,6 +15,7 @@ import { Stage, type Change } from './Stage';
 import type { Answer, useAnalysis } from './useAnalysis';
 import { PROBLEMS } from './words';
 
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const narrowScreen = matchMedia('(max-width: 1179px)');
 const watchNarrow = (changed: () => void) => {
   narrowScreen.addEventListener('change', changed);
@@ -63,6 +65,11 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   };
 
   const shown = result?.items.filter(isShown) ?? [];
+  const { reading, landing } = useIntro({
+    has: (result?.sentences.length ?? 0) > 0,
+    ready: shown.length > 0 || !checking,
+    still: narrow || lessMotion.matches,
+  });
   const inScope = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
   const nothingOnMap = step === 'done' && shown.length > 0 && shown.every((item) => item.evidence.length === 0);
   const view = chosenView ?? (narrow || nothingOnMap ? 'list' : 'map');
@@ -227,6 +234,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
 
   const stage = !result ? (
     <Notice key="stage" code={problem!.code} onTryAgain={analysis.open} />
+  ) : reading ? (
+    <Sheet key="stage" page={analysis.page} decision={decision} sentences={result.sentences} checking={checking} />
   ) : shown.length === 0 && checking ? (
     <Loading key="stage" text="Finding what relies on this decision" />
   ) : shown.length === 0 ? (
@@ -299,7 +308,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const found = result?.items.filter((item) => item.source === 'found' && item.state === 'checked') ?? [];
   const answered = found.filter((item) => item.answer).length;
 
-  const outcome = result && (shown.length > 0 || checking) && (
+  const outcome = result && !(reading && !checking) && (shown.length > 0 || checking) && (
     <ResultColumn
       key="result"
       decision={decision}
@@ -319,6 +328,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       onAnswer={answer}
       onDetail={showDetail}
       onDraft={() => {
+        setArriving(false);
         setReviewing(true);
         focusOn('review-title');
       }}
@@ -328,10 +338,10 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   );
 
   return (
-    <div className="screen">
+    <div className={['screen', reading && 'intro', landing && 'landing'].filter(Boolean).join(' ')}>
       <header>
         <Brand />
-        {shown.length > 0 && (
+        {shown.length > 0 && !reading && (
           <Choices className="filters" label="Show only">
             {FILTERS.filter(({ id }) => id !== 'unsure' || shown.some((item) => passes(item, id))).map(({ id, word }) => (
               <button
@@ -349,7 +359,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
           </Choices>
         )}
         <div className="views">
-          {result && (
+          {result && !reading && (
             <Choices label="View">
               <button type="button" aria-pressed={view === 'map' && !reviewing} onClick={() => show('map')}>
                 Map
@@ -382,7 +392,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         {/* Stacked columns put the result above the long list, in reading order too. Below the map, next to the items it explains. */}
         {narrow && view === 'list' ? [outcome, stage] : [stage, outcome]}
       </main>
-      {step === 'done' && !reviewing && found.length > 0 && (
+      {step === 'done' && !reading && !reviewing && found.length > 0 && (
         <div className="answered">
           <p>
             {answered} of {found.length} answered

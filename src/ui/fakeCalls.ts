@@ -84,7 +84,7 @@ export function createFakeCalls(params: URLSearchParams): Calls {
       if (state === 'noaccess') return fail('no_access');
       if (state.startsWith('home')) return ok({ place: 'home', jiraConnected: true, decision: null, saved: null });
       const saved = ['saved', 'savedlimit', 'postfail', 'postlost', 'unsure'].includes(state) ? current() : null;
-      return ok({ place: 'page', jiraConnected: state !== 'nojira', decision: full.decision, sentences: state === 'notext' ? [] : full.sentences.map(firstWords), saved });
+      return ok({ place: 'page', jiraConnected: state !== 'nojira', decision: full.decision, sentences: state === 'notext' ? [] : full.sentences.map(firstWords), page: pageOf(full), saved });
     },
     async start() {
       await wait(700);
@@ -159,6 +159,20 @@ export function createFakeCalls(params: URLSearchParams): Calls {
     },
   };
 }
+
+/** The page the resolver would read. */
+const pageOf = ({ sentences }: Result) => ({
+  title: 'ADR-012: Postgres for the event store (sample)',
+  blocks: [
+    { kind: 'heading' as const, text: 'Context' },
+    { kind: 'text' as const, text: 'Press Blast Radius in the small row under the title to see what relies on this decision.' },
+    { kind: 'text' as const, text: 'Sample data, made by Blast Radius. Every name and ticket is invented.' },
+    { kind: 'heading' as const, text: 'Decision' },
+    { kind: 'text' as const, text: sentences.map(({ text }) => text).join(' ') },
+    { kind: 'heading' as const, text: 'Related pages' },
+    ...['Restore the event store', 'How services read events', 'Payments architecture', 'Writing a consumer', 'Data retention'].map((text) => ({ kind: 'point' as const, text })),
+  ],
+});
 
 const params = new URLSearchParams(globalThis.location?.search);
 export const fakeHost: Host = {

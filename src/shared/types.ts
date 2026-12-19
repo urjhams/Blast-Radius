@@ -37,6 +37,12 @@ export interface Item {
   answer: 'linked' | 'not_related' | null;
 }
 
+/** One piece of the page, in its order. */
+export interface PageBlock {
+  kind: 'heading' | 'text' | 'point';
+  text: string;
+}
+
 export interface Decision {
   pageId: string;
   title: string;

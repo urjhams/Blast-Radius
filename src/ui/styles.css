@@ -299,6 +299,7 @@ main {
   .stage,
   .stage-scroll,
   .loading,
+  .reading,
   .list,
   .review,
   .notice {
@@ -314,6 +315,7 @@ main {
   .stage,
   .stage-scroll,
   .loading,
+  .reading,
   .list,
   .review,
   .notice {
@@ -613,6 +615,127 @@ button:focus-visible .title {
   background: var(--hit);
 }
 
+/* Opening: the decision as it stands on the page, then its sentences fly to the left column */
+.intro .decision {
+  visibility: hidden;
+}
+/* The column must not cut off what flies into it. */
+.landing .decision {
+  z-index: 4;
+  overflow: visible;
+}
+.reading {
+  position: relative;
+}
+/* Looks like the page in Confluence, so people see where the sentences come from. */
+.sheet {
+  --paper: #ffffff;
+  --print: #292a2e;
+  height: calc(100vh - 84px);
+  padding: 44px 64px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--paper);
+  color: var(--print);
+  font-family: 'Atlassian Sans', ui-sans-serif, -apple-system, 'Segoe UI', Ubuntu, 'Helvetica Neue', sans-serif;
+  animation: appear 300ms ease-out both;
+}
+[data-color-mode='dark'] .sheet {
+  --paper: #1f1f21;
+  --print: #cecfd2;
+}
+.sheet.leaving {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  animation: none;
+}
+/* Only the sentences are left of this copy. */
+.sheet.only-said {
+  border-color: transparent;
+  background: none;
+}
+.sheet.only-said > * {
+  visibility: hidden;
+}
+.sheet.only-said .said {
+  visibility: visible;
+}
+.sheet h2 {
+  margin: 0 0 26px;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+}
+.sheet h3 {
+  margin: 26px 0 10px;
+  font-size: 22px;
+  line-height: 28px;
+}
+.sheet p {
+  margin-bottom: 12px;
+  font-size: 16px;
+  line-height: 30px;
+}
+.sheet .point {
+  display: list-item;
+  margin: 0 0 4px 24px;
+  list-style: disc;
+}
+/* The rest of the page steps back while the sentences get their letters. */
+.sheet .other {
+  opacity: 0.45;
+  animation: other 500ms ease-out 400ms backwards;
+}
+.reading .loading {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  align-content: end;
+  padding-bottom: 28px;
+  pointer-events: none;
+}
+.reading .radar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  height: 640px;
+  margin: -320px 0 0 -320px;
+}
+.reading .radar .dot {
+  display: none;
+}
+.reading .loading p {
+  padding: 9px 18px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 500;
+}
+.said {
+  padding: 4px 0;
+  animation: said 320ms ease-out both;
+}
+.said b {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  border: 2px solid var(--hit);
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  animation: appear 320ms ease-out both;
+}
+.leaving :is(.said, .said b, .other) {
+  animation: none;
+}
+
 .overview,
 .close-up {
   inset: 0;
@@ -684,6 +807,7 @@ button:focus-visible .title {
   animation: appear 350ms ease-out both;
 }
 .arriving .thread {
+  animation-delay: 650ms;
   animation-duration: 1100ms;
   animation-timing-function: cubic-bezier(1, 0, 0.6, 1);
 }
@@ -1001,10 +1125,10 @@ button:focus-visible .title {
   top: 0;
 }
 .arriving .arrive {
-  animation: arrive 700ms cubic-bezier(0.4, 0, 0.2, 1) 150ms both;
+  animation: arrive 700ms cubic-bezier(0.4, 0, 0.2, 1) 800ms both;
 }
 .arriving :is(.arrive + .name, .open-frame, .open > .quote) {
-  animation: appear 400ms ease-out 700ms both;
+  animation: appear 400ms ease-out 1350ms both;
 }
 
 /* Close-up of one sentence */
@@ -1441,6 +1565,16 @@ textarea {
   border-top: 1px solid var(--line);
 }
 
+@keyframes said {
+  from {
+    opacity: 0.45;
+  }
+}
+@keyframes other {
+  from {
+    opacity: 1;
+  }
+}
 @keyframes enter {
   from {
     translate: var(--enter) 0;

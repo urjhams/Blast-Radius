@@ -339,6 +339,30 @@ const scenarios = {
     }
   },
 
+  async 'the opening'(open) {
+    const spots = (sheet) => `[...document.querySelectorAll('${sheet} .said b')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top].map(Math.round); })`;
+    const page = await open(address);
+    await page.until("document.querySelectorAll('.sheet .said').length === 4");
+    check('the app opens with the page itself', await page.run("[document.querySelector('.sheet h2').innerText, [...document.querySelectorAll('.sheet h3')].map((e) => e.innerText), getComputedStyle(document.querySelector('.decision')).visibility]"), ['ADR-012: Postgres for the event store (sample)', ['Context', 'Decision', 'Related pages'], 'hidden']);
+    const before = await page.run(spots('.reading .sheet'));
+    await page.until("document.querySelector('.landing')");
+    check('the sentences leave from where they stood', await page.run(spots('.sheet.only-said')), before);
+    check('and fly to the left column', await page.run("document.getAnimations().filter((a) => a.effect.target.matches('.sentence-button')).length"), 4);
+    await page.settle();
+    await page.until("!document.querySelector('.sheet') && !document.querySelector('.landing')");
+    check('after the opening', await page.run(AUDIT), CLEAN);
+    await leave(page, 'the opening');
+
+    const quick = await open(address);
+    await quick.until("document.querySelector('.reading .sheet')");
+    const started = Date.now();
+    await quick.key('Escape');
+    await quick.until("document.querySelector('.landing')");
+    check('a key ends the reading', Date.now() - started < 700);
+    await quick.settle();
+    await leave(quick, 'quick opening');
+  },
+
   async 'filters on the map'(open) {
     const closing = await visit(open, '');
     await closing.click('header .close');
@@ -506,13 +530,13 @@ const scenarios = {
   async 'states'(open) {
     const first = await open(`${address}?state=first&items=60`);
     const started = Date.now();
-    await first.until("document.querySelector('.loading')?.innerText === 'Opening the page'");
-    await first.until("document.querySelector('.loading')?.innerText === 'Finding what relies on this decision' && document.querySelectorAll('.sentence').length === 4");
+    await first.until("document.querySelector('.loading')?.textContent === 'Opening the page'");
+    await first.until("document.querySelector('.loading')?.textContent === 'Finding what relies on this decision' && document.querySelectorAll('.sentence').length === 4");
     check('no empty map while loading, something moves, and it can be closed', await first.run("[document.querySelectorAll('.disc, .rim').length, document.getAnimations().some((a) => a.effect.target.matches('.ripple')), document.querySelectorAll('header .close').length]"), [0, true, 1]);
     await first.until("document.querySelectorAll('.sentence').length === 4");
     check('BH-002 sentences within 3 s', Date.now() - started < 3000);
     await first.until("document.body.innerText.includes('AI is reading 60 items') && ['wave', 'slide'].every((name) => document.getAnimations().some((a) => a.animationName === name && a.playState === 'running'))");
-    await first.until("/Checked (8|16|24|32|40|48) of 60/.test(document.body.innerText)");
+    await first.until("document.querySelector('.filters') && !document.querySelector('.landing') && /Checked (8|16|24|32|40|48) of 60/.test(document.body.innerText)");
     check('BH-003 counts fill in', await first.run("+document.querySelector('.filters strong').textContent > 0"));
     check('BH-003 the map while checking', (await first.run(AUDIT)).lowTargets, []);
     await first.until("document.querySelector('.checked-on')");

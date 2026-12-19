@@ -178,7 +178,7 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | Id | When | Then |
 |---|---|---|
 | BH-001 | First install, home page opened | One sentence on what it does, and "Create sample decision". After it, "Open ADR-012" |
-| BH-002 | App opened on a page never analysed | The decision and its sentences show within 3 s, linked items as they arrive |
+| BH-002 | App opened on a page never analysed | The page itself and the sentences of its decision show within 3 s. Once items are found, the sentences fly to the left column |
 | BH-003 | Items are being checked | Counts and names fill in. "Checked 16 of 40" |
 | BH-004 | Opened again on the same page version | The saved result shows at once with its date and "Check again" |
 | BH-005 | Something nobody linked was found | The first one is open with no click needed: its quote in the panel, the reason and two buttons in the column next to it. One click opens another |
