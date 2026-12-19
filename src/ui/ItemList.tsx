@@ -1,7 +1,6 @@
 import type { Item, Letter, Result, Sentence } from '../shared/types';
-import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, isUnsure, needsReview, notAffectedText, reliesOn, stateWord, whereFrom } from './items';
+import { FILTER_WORDS, byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, stateWord, whereFrom, type Filter } from './items';
 import { Marker } from './marks';
-import type { Filter } from './Stage';
 import type { Answer } from './useAnalysis';
 
 interface Props {
@@ -13,13 +12,6 @@ interface Props {
   onDetail: (item: Item) => void;
   onAnswer: (item: Item, answer: Answer) => void;
 }
-
-export const passes = (item: Item, filter: Filter) =>
-  filter === null ||
-  (filter === 'affected' && isAffected(item)) ||
-  (filter === 'review' && needsReview(item)) ||
-  (filter === 'never' && isNeverLinked(item)) ||
-  (filter === 'unsure' && isUnsure(item));
 
 /** The map as text: same items, same actions. An item shows under every sentence it relies on, with that quote. */
 export function ItemList({ result, checking, picked, filter, onAllItems, onDetail, onAnswer }: Props) {
@@ -130,5 +122,3 @@ export function ItemList({ result, checking, picked, filter, onAllItems, onDetai
     </section>
   );
 }
-
-const FILTER_WORDS = { affected: 'affected', review: 'to review', never: 'never linked', unsure: 'where AI is not sure' };

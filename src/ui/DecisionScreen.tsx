@@ -4,10 +4,10 @@ import type { Item, Letter } from '../shared/types';
 import { CommentReview } from './CommentReview';
 import { DecisionColumn } from './DecisionColumn';
 import { ItemList } from './ItemList';
-import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, isUnsure, needsReview, notAffectedText, reliesOn } from './items';
+import { byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, type Filter } from './items';
 import { Brand } from './marks';
 import { ResultColumn, affectedBy } from './ResultColumn';
-import { Stage, type Change, type Filter } from './Stage';
+import { Stage, type Change } from './Stage';
 import type { Answer, useAnalysis } from './useAnalysis';
 import { PROBLEMS } from './words';
 
@@ -17,16 +17,16 @@ const watchNarrow = (changed: () => void) => {
   return () => narrowScreen.removeEventListener('change', changed);
 };
 
-/** Answering or opening an item moves buttons under the pointer, so the second half of a double press must not count. */
+/** After an answer the next item is under the same buttons, so the second half of a double press must not count. */
 const DOUBLE_PRESS = 500;
 
 export type TicketOutcome = NonNullable<Extract<Awaited<ReturnType<Calls['post']>>, { ok: true }>['data']['followUp']>;
 
 const FILTERS = [
-  { id: 'affected', word: 'Affected', passes: isAffected },
-  { id: 'review', word: 'Needs review', passes: needsReview },
-  { id: 'never', word: 'Never linked', passes: isNeverLinked },
-  { id: 'unsure', word: 'AI not sure', passes: isUnsure },
+  { id: 'affected', word: 'Affected' },
+  { id: 'review', word: 'Needs review' },
+  { id: 'never', word: 'Never linked' },
+  { id: 'unsure', word: 'AI not sure' },
 ] as const;
 
 export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAnalysis> }) {
@@ -40,6 +40,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const [changing, setChanging] = useState<Change>(null);
   const [play, setPlay] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState<{ text: string; undo?: Item } | null>(null);
@@ -61,6 +62,9 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const nothingOnMap = step === 'done' && shown.length > 0 && shown.every((item) => item.evidence.length === 0);
   const view = chosenView ?? (narrow || nothingOnMap ? 'list' : 'map');
   const detail = result?.items.find((item) => item.id === detailId) ?? null;
+  const toAnswer = byUrgency(inScope.filter(isNeverLinked));
+  const fitting = toAnswer.filter((item) => passes(item, filter));
+  const open = fitting.find((item) => item.id === openId) ?? fitting[0];
 
   // Moves the focus once the next screen is drawn.
   const focusNext = useRef<(() => HTMLElement | null | undefined) | null>(null);
@@ -77,12 +81,15 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   /** A message without an Undo button is old news after the next step. */
   const dropNote = () => setNote((old) => (old?.undo ? old : null));
 
-  function show(next: 'map' | 'list', nextFilter: Filter = null) {
+  /** The filter stays when someone changes between the map and the list. */
+  function show(next: 'map' | 'list', nextFilter: Filter = filter) {
     dropNote();
     setChosenView(next);
     setFilter(nextFilter);
+    setDetailId(null);
     setReviewing(false);
     setArriving(false);
+    setSwitching(false);
   }
 
   function showList(nextFilter: Filter) {
@@ -93,6 +100,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   function pick(letter: Letter | null) {
     if (!letter && picked && within('.stage')) focusOn(`ball-${picked}`);
     dropNote();
+    setSwitching(false);
     setPicked(letter);
     setChanging(null);
     setDetailId(null);
@@ -102,6 +110,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   function change(next: Change) {
     dropNote();
     if (next === 'all') setPicked(null);
+    if (next && view === 'map') setFilter(null);
+    setSwitching(false);
     setChanging(next);
     setPlay(play + 1);
     setDetailId(null);
@@ -117,7 +127,23 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     setDetailId(item?.id ?? null);
   }
 
-  async function answer(item: Item, next: Answer, thenOpen: string | null = null) {
+  function openItem(item: Item) {
+    dropNote();
+    setArriving(false);
+    setSwitching(true);
+    setOpenId(item.id);
+    if (!passes(item, filter)) setFilter(null);
+    // During a preview the column shows the plan, and Back leads to it again.
+    if (changing) showDetail(item);
+    else setDetailId(null);
+    focusNext.current ??= () => {
+      document.getElementById('link-it')?.scrollIntoView({ block: 'nearest' });
+      return null;
+    };
+  }
+
+  async function answer(item: Item, next: Answer) {
+    setSwitching(true);
     if (next === 'undo') {
       setOpenId(item.id);
       focusNext.current = () =>
@@ -133,7 +159,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
           ? (left[Math.min(Math.max(at, 0), left.length - 1)] ?? document.getElementById('list-title'))
           : (document.getElementById('link-it') ?? document.getElementById('never-linked-title'));
       };
-      setOpenId(thenOpen);
+      const was = fitting.findIndex((other) => other.id === item.id);
+      setOpenId((fitting[was + 1] ?? fitting[was - 1])?.id ?? null);
       setDetailId(null);
       setJustLinked(next === 'link' ? item.id : null);
       setNote({
@@ -158,6 +185,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       else if (detail) showDetail(null);
       else if (picked) pick(null);
       else if (changing) change(null);
+      else if (filter) show(view, null);
     };
     addEventListener('keydown', goBack);
     return () => removeEventListener('keydown', goBack);
@@ -236,17 +264,15 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         picked={picked}
         changing={changing}
         play={play}
-        openId={openId}
+        filter={filter}
+        toAnswer={toAnswer}
+        open={open}
+        switching={switching}
         justLinked={justLinked}
         arriving={arriving}
         onPick={pick}
-        onOpen={(item) => {
-          if (isDoublePress()) return;
-          setOpenId(item.id);
-          focusOn('link-it');
-        }}
+        onOpen={openItem}
         onDetail={showDetail}
-        onAnswer={answer}
         onMore={showList}
       />
     </div>
@@ -263,6 +289,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       problem={problem}
       picked={picked}
       changing={changing}
+      filter={filter}
+      open={view === 'map' && !changing && !detail ? open : undefined}
       detail={detail}
       note={note}
       reviewing={reviewing}
@@ -283,20 +311,24 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       <header>
         <Brand />
         {result && (
-          <div className="filters" role="group" aria-label="Show in the list">
-            {FILTERS.filter(({ id, passes }) => id !== 'unsure' || shown.some(passes)).map(({ id, word, passes }) => (
+          <div className="filters" role="group" aria-label="Show only">
+            {FILTERS.filter(({ id }) => id !== 'unsure' || shown.some((item) => passes(item, id))).map(({ id, word }) => (
               <button
                 key={id}
                 type="button"
-                aria-pressed={view === 'list' && filter === id}
-                onClick={() => (view === 'list' && filter === id ? showList(null) : showList(id))}
+                aria-pressed={filter === id}
+                onClick={() => show(view, filter === id ? null : id)}
               >
                 <svg className="sign" viewBox="-8 -8 16 16" aria-hidden="true">
                   {id === 'review' || id === 'unsure' ? <rect className={id} x="-5" y="-5" width="10" height="10" /> : <circle className={id} r={id === 'never' ? 6.5 : 6} />}
                 </svg>
-                {word} <strong>{inScope.filter(passes).length}</strong>
+                {word} <strong>{inScope.filter((item) => passes(item, id)).length}</strong>
               </button>
             ))}
+            {/* Keeps its room, so the filters do not move under the pointer. */}
+            <button type="button" className="show-all" style={{ visibility: filter ? 'visible' : 'hidden' }} onClick={() => show(view, null)}>
+              Show all
+            </button>
           </div>
         )}
         <div className="views">
@@ -329,8 +361,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
             void analysis.start(decision);
           }}
         />
-        {/* Stacked columns put the result above the long list, in reading order too. */}
-        {narrow ? [outcome, stage] : [stage, outcome]}
+        {/* Stacked columns put the result above the long list, in reading order too. Below the map, next to the items it explains. */}
+        {narrow && view === 'list' ? [outcome, stage] : [stage, outcome]}
       </main>
     </div>
   );

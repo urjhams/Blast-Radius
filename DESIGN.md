@@ -11,7 +11,7 @@ Two feelings: **certain** (every claim shows the sentence it comes from) and **i
 
 ## The idea in one picture
 
-Inside the circle is what people linked. In the panel outside it is what everyone forgot.
+Inside the circle is what people linked. In the panel outside it is what everyone forgot. The column on the right explains the one item that is open.
 
 ![First screen](docs/design/overview-dark.png)
 
@@ -71,9 +71,9 @@ Three columns at 1440 wide, 24 px page padding, 16 px gaps.
 |---|---|---|
 | Decision | 264 | title, the sentences, "What if this changes?" |
 | Stage | 832 x 820 | the map, or the list |
-| Result | 264 | the headline count, progress, then the plan |
+| Result | 264 | the headline count and progress, then the open item, or the plan |
 
-Below 1180 px the list opens first and the columns stack. The map stays one press away.
+At 1280 px the outer columns shrink to 208 and the page padding to 8. Below 1264 px the result moves under the decision. Below 1180 px the list opens first and the columns stack. The map stays one press away.
 
 ### First screen
 
@@ -83,18 +83,27 @@ Below 1180 px the list opens first and the columns stack. The map stays one pres
 - Glow: 9 stacked discs of `--rev` at 7% and 7 of `--hit` at 16%. Outer radius grows with the number of items. It is a feeling, not a measure, so the number is always printed.
 - Straight lines join the core to each ball, behind everything.
 - Panel: x 540, y 120, width 290, radius 14, 1.5 px border. The heading, one line of help, then the items.
-- The first item in the panel is open: name, key, owner, quote, and the two buttons. The open item always takes the height of the tallest one, so **the buttons never move** while someone works through the list.
+- The first item in the panel is open: a frame around it, and its quote below its name. Nothing else. One press opens another item.
+- **The panel points, the result column explains.** There stand the state, the two buttons, the reason and every sentence the item relies on. Only the words change from item to item, so **the buttons never move** while someone works through the list. Two lines are kept free for the name. A longer name pushes the buttons down.
 - A yellow line runs from the open item to a small dashed gap in the glow of the sentence it belongs to.
 - At most 6 items show. Then "8 more in the list", which opens the list filtered to never linked.
 
 Four sentences are placed at A 332,272, B 362,486, C 206,528, D 118,368. Other counts from 1 to 6 get their own fixed places. Positions never change between visits, so people learn where things are.
+
+### Filters
+
+Affected, Needs review and Never linked in the header filter what is on screen, on the map and in the list. They never change the view, and the filter stays when someone changes between the two.
+
+- The circles count only what passes, the rings take that one colour, and the other glow steps back.
+- Items that do not pass dim to 40% and stay where they are. Pressing one opens it and ends the filter.
+- A second press, "Show all" or Escape ends the filter. A preview starts without one.
 
 ### Zoomed into one sentence
 
 ![Zoomed in](docs/design/zoom-dark.png)
 
 - The circle has grown into the left half. A thin line at x 450 divides the stage.
-- Left: items people linked, affected first. Right: never linked, with quotes and buttons.
+- Left: items people linked, affected first. Right: never linked, with quotes.
 - The sentence ball stands on the line at 450,410, radius 56. The small "40, see all" ball above it goes back.
 - At 12 or more items on one side, show 11 and "N more in the list".
 
@@ -106,7 +115,7 @@ Nothing is saved. The sentence is struck through, the ball turns `--hot`, lines 
 
 ## Motion
 
-CSS only. Transforms and opacity only. Every animation can be replayed and none blocks a click.
+CSS only. Transforms and opacity only, with one exception: the frame and the panel also change height. Every animation can be replayed and none blocks a click.
 
 | Moment | What moves | Time |
 |---|---|---|
@@ -114,7 +123,8 @@ CSS only. Transforms and opacity only. Every animation can be replayed and none 
 | Zoom in or out | one camera move: the circle grows or shrinks, items travel with it | 700 ms |
 | What if this changes | strike through, wave from the ball, lines in order | 200 ms, then 45 ms per item, 976 ms measured |
 | Link it | the item flies into the gap in its glow and the count goes up | 500 ms |
-| Open next item | quote fades in | 350 ms |
+| Open another item | the frame glides there, the old quote fades out, then the new one and the words on the right fade in | 280 ms |
+| Filter | glows step back | 300 ms |
 
 Easing: `cubic-bezier(.25,.75,.15,1)`. With Reduce Motion on, everything jumps to the final state.
 
@@ -151,4 +161,4 @@ A button keeps its name through the whole flow. Errors say what happened and wha
 
 ## Where this came from
 
-The full exploration is on the [design canvas](https://claude.ai/artifact/1dUSUa1K1DTb16JpkvhQ7r#page-round11), round 11, first board.
+The full exploration is on the [design canvas](https://claude.ai/artifact/1dUSUa1K1DTb16JpkvhQ7r#page-round11), round 11, first board. How items open, and the filters on the map, come from [three options](https://claude.ai/artifact/9LQmD1G3RCaPvNBjwrj6ue), option A.

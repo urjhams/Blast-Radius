@@ -1,5 +1,5 @@
 import type { Decision, Item, Letter, Result } from '../shared/types';
-import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, ownersText, reliesOn, stateWord, whereFrom } from './items';
+import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, ownersText, reliesOn, passes, stateWord, whereFrom, type Filter } from './items';
 import { Link, Marker } from './marks';
 import type { Change } from './Stage';
 import type { Answer, Problem } from './useAnalysis';
@@ -14,6 +14,9 @@ interface Props {
   problem: Problem | null;
   picked: Letter | null;
   changing: Change;
+  filter: Filter;
+  /** The open never linked item on the map. Its detail stands below a short summary. */
+  open: Item | undefined;
   detail: Item | null;
   note: { text: string; undo?: Item } | null;
   reviewing: boolean;
@@ -28,9 +31,10 @@ interface Props {
 const PLAN_ROWS = 6;
 
 export function ResultColumn(props: Props) {
-  const { note, detail, changing } = props;
+  const { note, detail, changing, open } = props;
+  const summary = !detail && !changing;
   return (
-    <section className="result" aria-label="Result">
+    <section className={open ? 'result with-item' : 'result'} aria-label="Result">
       {detail ? <ItemDetail {...props} item={detail} /> : changing ? <Plan {...props} /> : <Summary {...props} />}
       <div role="status" className="note">
         {note && <p>{note.text}</p>}
@@ -40,11 +44,32 @@ export function ResultColumn(props: Props) {
           </button>
         )}
       </div>
+      {open && <ItemDetail {...props} item={open} />}
+      {summary && <HowFar {...props} />}
     </section>
   );
 }
 
-function Summary({ result, checking, checked, total, problem, picked, onTryAgain }: Props) {
+function headline(items: Item[], { filter, picked }: Props) {
+  const n = items.filter((item) => passes(item, filter)).length;
+  const all = `${count(items.length, 'item')}${picked ? ` for sentence ${picked}` : ''}`;
+  const one = n === 1;
+  switch (filter) {
+    case 'affected':
+      return `${n} of ${all} ${one ? 'is' : 'are'} affected.`;
+    case 'review':
+      return `${n} of ${all} ${one ? 'needs' : 'need'} review.`;
+    case 'never':
+      return `${n} of ${all} ${one ? 'was' : 'were'} never linked.`;
+    case 'unsure':
+      return `AI is not sure about ${n} of ${all}.`;
+    default:
+      return `${all}${picked ? '' : ' found'}, ${items.filter(isAffected).length} affected.`;
+  }
+}
+
+function Summary(props: Props) {
+  const { result, checking, checked, total, problem, picked, open, onTryAgain } = props;
   const shown = result.items.filter(isShown);
   const items = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
   const neverLinked = items.filter(isNeverLinked).length;
@@ -60,10 +85,11 @@ function Summary({ result, checking, checked, total, problem, picked, onTryAgain
           ? 'Checking what relies on this decision.'
           : unchecked > 0 && unchecked === shown.length
             ? `${count(unchecked, 'linked item')} not checked yet.`
-            : `${count(items.length, 'item')} ${picked ? `for sentence ${picked}` : 'found'}, ${items.filter(isAffected).length} affected.`}
+            : headline(items, props)}
       </h2>
       <p className="second">
-        {neverLinked > 0 && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
+        {/* The panel next to the open item says it already. */}
+        {neverLinked > 0 && !open && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
         {ownersText(items, false)}
         {!checking && !picked && twice > 0 && ` ${count(twice, 'item')} ${twice === 1 ? 'relies' : 'rely'} on more than one sentence and ${twice === 1 ? 'counts' : 'count'} in each circle.`}
       </p>
@@ -86,13 +112,23 @@ function Summary({ result, checking, checked, total, problem, picked, onTryAgain
       {!checking && !picked && found.length > 0 && (
         <>
           <Progress text={`${answered} of ${found.length} answered`} share={answered / found.length} />
-          <p className="second">
-            {answered < found.length
-              ? 'Answer the forgotten items first. Then pick a sentence to see what changing it would cost.'
-              : 'Pick a sentence to see what changing it would cost.'}
-          </p>
+          {!open && (
+            <p className="second">
+              {answered < found.length
+                ? 'Answer the forgotten items first. Then pick a sentence to see what changing it would cost.'
+                : 'Pick a sentence to see what changing it would cost.'}
+            </p>
+          )}
         </>
       )}
+    </>
+  );
+}
+
+/** What AI did and did not look at. */
+function HowFar({ result, checking, picked }: Props) {
+  return (
+    <>
       {!checking && !picked && result.scanned !== undefined && result.scanned !== 0 && (
         <p className="second">
           {result.scanned === null
@@ -169,28 +205,29 @@ function Plan({ decision, result, changing, reviewing, isPosted, onDetail, onDra
 export const affectedBy = (result: Result, changing: Change) =>
   result.items.filter((item) => isShown(item) && isAffected(item) && (changing === 'all' || (changing !== null && reliesOn(item, changing))));
 
-function ItemDetail({ decision, result, item, onAnswer, onDetail }: Props & { item: Item }) {
+/** Only the words change from item to item. The buttons stay the same two, in the same place. */
+function ItemDetail({ decision, result, item, open, onAnswer, onDetail }: Props & { item: Item }) {
   return (
     <div className="detail">
-      <button type="button" id="detail-back" className="button" onClick={() => onDetail(null)}>
-        Back
-      </button>
-      <h2>{item.title}</h2>
-      <p className="state">
-        <Marker item={item} /> {stateWord(item)}
-        {item.source === 'found' && (item.answer === 'linked' ? ', linked' : ', never linked')}
-      </p>
-      <p className="where">
-        {whereFrom(item, decision)}
-        {item.status && `, ${item.status.toLowerCase()}`}
-      </p>
-      {item.reason && <p>{item.reason}</p>}
-      <p>
-        <Link url={item.url}>{item.kind === 'jira' ? `Open ${item.key} in Jira` : 'Open the page'}</Link>
-      </p>
+      {item !== open && (
+        <button type="button" id="detail-back" className="button" onClick={() => onDetail(null)}>
+          Back
+        </button>
+      )}
+      <div className="words" key={`name ${item.id}`}>
+        <h2>{item.title}</h2>
+        <p className="state">
+          <Marker item={item} /> {stateWord(item)}
+          {item.source === 'found' && (item.answer === 'linked' ? ', linked' : ', never linked')}
+        </p>
+        <p className="where">
+          {whereFrom(item, decision)}
+          {item.status && `, ${item.status.toLowerCase()}`}
+        </p>
+      </div>
       {isNeverLinked(item) && (
-        <div className="answers">
-          <button type="button" className="button primary" onClick={() => onAnswer(item, 'link')}>
+        <div className="answers" key="answers" role="group" aria-label={item.title}>
+          <button type="button" id="link-it" className="button primary" onClick={() => onAnswer(item, 'link')}>
             Link it
           </button>
           <button type="button" className="button" onClick={() => onAnswer(item, 'not_related')}>
@@ -198,16 +235,22 @@ function ItemDetail({ decision, result, item, onAnswer, onDetail }: Props & { it
           </button>
         </div>
       )}
-      {item.evidence.length > 0 && <h3>What it relies on</h3>}
-      {item.evidence.map((e) => (
-        <div className="evidence" key={e.sentence}>
-          <p className="where">
-            {e.sentence}. {result.sentences.find((s) => s.id === e.sentence)?.text}
-          </p>
-          <p className="quote">“{e.quote}”</p>
-        </div>
-      ))}
-      {item.evidence.length === 0 && item.state === 'checked' && <p>We could not match a quote, so check this one yourself.</p>}
+      <div className="words" key={`why ${item.id}`}>
+        {item.reason && <p>{item.reason}</p>}
+        {item.evidence.length > 0 && <h3>What it relies on</h3>}
+        {item.evidence.map((e) => (
+          <div className="evidence" key={e.sentence}>
+            <p className="where">
+              {e.sentence}. {result.sentences.find((s) => s.id === e.sentence)?.text}
+            </p>
+            <p className="quote">“{e.quote}”</p>
+          </div>
+        ))}
+        {item.evidence.length === 0 && item.state === 'checked' && <p>We could not match a quote, so check this one yourself.</p>}
+        <p>
+          <Link url={item.url}>{item.kind === 'jira' ? `Open ${item.key} in Jira` : 'Open the page'}</Link>
+        </p>
+      </div>
     </div>
   );
 }

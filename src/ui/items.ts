@@ -8,6 +8,11 @@ export const isAffected = (item: Item) => item.state === 'checked' && item.impac
 export const needsReview = (item: Item) => item.state === 'checked' && item.impact === 'review';
 /** AI had to guess, so a person decides. Part of "Needs review", whether someone linked the item or not. */
 export const isUnsure = (item: Item) => item.state === 'checked' && item.confidence === 'low';
+export type Filter = 'affected' | 'review' | 'never' | 'unsure' | null;
+export const passes = (item: Item, filter: Filter) =>
+  filter === null || { affected: isAffected, review: needsReview, never: isNeverLinked, unsure: isUnsure }[filter](item);
+export const FILTER_WORDS = { affected: 'affected', review: 'to review', never: 'never linked', unsure: 'where AI is not sure' };
+
 export const reliesOn = (item: Item, letter: Letter) => item.evidence.some((e) => e.sentence === letter);
 
 export const evidenceFor = (item: Item, letter: Letter | null) =>

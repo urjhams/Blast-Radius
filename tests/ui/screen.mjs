@@ -26,7 +26,7 @@ const AUDIT = `(() => {
   const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const edge = stage?.getBoundingClientRect();
   const problems = [];
-  const groups = !stage ? [] : [...stage.querySelectorAll('.topic, .ball, .core, .caption, .open-text, .answers, .never-linked li, .never-linked h2, .never-linked > p, .close-up li .name, .close-up h2, .more:not(.caption *), .in-glow')]
+  const groups = !stage ? [] : [...stage.querySelectorAll('.topic, .ball, .core, .caption, .never-linked li, .never-linked h2, .never-linked > p, .close-up li .name, .close-up h2, .more:not(.caption *), .in-glow')]
     .filter(seen)
     .map((group) => {
       const name = group.className + ' ' + group.textContent.slice(0, 24);
@@ -154,12 +154,13 @@ const scenarios = {
   async 'answers'(open) {
     // BH-005, BH-006, BH-007: same place for the buttons, through every answer.
     const page = await visit(open, '?items=60');
-    check('BH-005 open at once, with its quote', await page.run(text('.open-text')), 'Alert on events table bloat OPS-19, Luca Rossi (sample) “Page on-call when the events table passes 400 GB.” Relies on A, Event table storage');
+    check('BH-005 open at once, with its quote', await page.run(text('.never-linked li.open')), 'Alert on events table bloat OPS-19, Luca Rossi (sample) “Page on-call when the events table passes 400 GB.”');
+    check('BH-005 the reason is there without a press', await page.run(text('.detail h2')), 'Alert on events table bloat');
     check('BH-016 the rest is counted', await page.run(text('.never-linked > .more')), '8 more in the list');
     const place = await page.run(linkButton);
     for (let i = 0; i < 14; i += 1) {
       check(`the buttons stay put, answer ${i + 1}`, await page.run(linkButton), place);
-      await page.click(i % 3 === 2 ? '.open-item .button >> Not related' : '#link-it');
+      await page.click(i % 3 === 2 ? '.detail .button >> Not related' : '#link-it');
       await page.settle();
       if (i < 13) check(`focus is on Link it after answer ${i + 1}`, await page.run(focused), 'link-it');
     }
@@ -175,7 +176,7 @@ const scenarios = {
     await leave(page, 'answers');
 
     const out = await visit(open, '?state=saved');
-    await out.click('.never-linked .answers button >> Not related');
+    await out.click('.detail .button >> Not related');
     await out.settle();
     await out.click('.views button >> List');
     await out.settle();
@@ -292,6 +293,7 @@ const scenarios = {
     check('BH-018 preview from the list', await page.run(text('.result h2')), 'Changing this affects 9 items.');
     await page.click('.views button >> Map');
     await page.settle();
+    check('the filter stays from the list to the map', await page.run(text('.filters [aria-pressed=true]')), 'Never linked 3');
     check('the map keeps the sentence and the preview', await page.run(total('.close-up .lit')), 9);
     await leave(page, 'list');
   },
@@ -305,18 +307,68 @@ const scenarios = {
       const before = await page.run(order);
       await new Promise((done) => setTimeout(done, 520));
       // A real double press: the second one hits whatever is under the pointer by then.
-      await page.run("(() => { const b = document.querySelectorAll('.never-linked li button')[1].getBoundingClientRect(); const x = b.left + 60, y = b.top + 12; const press = () => document.elementFromPoint(x, y)?.closest('button')?.click(); press(); setTimeout(press, 350); return 0; })()");
+      await page.run("(() => { const b = document.querySelectorAll('.never-linked li button')[2].getBoundingClientRect(); const x = b.left + 60, y = b.top + 12; const press = (detail) => document.elementFromPoint(x, y)?.closest('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); press(1); setTimeout(press, 350, 2); return 0; })()");
       await new Promise((done) => setTimeout(done, 500));
       await page.settle();
-      check(`the third item opens and stays open, ${letter}`, await page.run(text('.open-text .title')), before[2]);
+      check(`the third item opens and stays open, ${letter}`, await page.run(text('.never-linked li.open .title')), before[2]);
       check(`nothing changes place, ${letter}`, await page.run(order), before);
+      check(`one press shows everything on the right, ${letter}`, await page.run(`[${text('.detail h2')}, ${total('.detail .evidence .quote')} > 0, ${total('.never-linked .button')}]`), [before[2], true, 0]);
       check(`a double press on an item links nothing, ${letter}`, await page.run("document.querySelector('.note')?.textContent ?? ''"), '');
       check(`open in place, what it looks like, ${letter}`, await page.run(AUDIT), CLEAN);
       await page.click('#link-it');
       await page.settle();
-      check(`then the next one opens, ${letter}`, await page.run(text('.open-text .title')), before[3] ?? before[1]);
+      check(`then the next one opens, ${letter}`, await page.run(text('.never-linked li.open .title')), before[3] ?? before[1]);
       await leave(page, `in place ${letter}`);
     }
+  },
+
+  async 'filters on the map'(open) {
+    const page = await visit(open, '');
+    const chip = "(() => { const b = document.querySelector('.filters button').getBoundingClientRect(); return [b.left, b.top]; })()";
+    const before = await page.run(chip);
+    const counts = `[...document.querySelectorAll('.ball strong'), document.querySelector('.core strong')].map((e) => +e.textContent)`;
+    for (const [word, expected, headline] of [
+      ['Affected', [15, 9, 4, 5, 28], '28 of 40 items are affected.'],
+      ['Needs review', [4, 3, 5, 1, 12], '12 of 40 items need review.'],
+      ['Never linked', [2, 3, 2, 0, 5], '5 of 40 items were never linked.'],
+    ]) {
+      await page.click(`.filters button >> ${word}`);
+      await page.settle();
+      check(`${word}: stays on the map`, await page.run(total('.stage')), 1);
+      check(`${word}: the circles count only those`, await page.run(counts), expected);
+      check(`${word}: the headline`, await page.run(text('.result h2')), headline);
+      check(`${word}: what it looks like`, await page.run(AUDIT), CLEAN);
+    }
+    check('the filters do not move under the pointer', await page.run(chip), before);
+    await page.click('.filters button >> Needs review');
+    await page.settle();
+    check('the open item passes the filter', await page.run(text('.detail h2')), 'Yearly revenue report');
+    await page.click('.never-linked li button');
+    await page.settle();
+    check('a press on a dimmed item shows it and ends the filter', await page.run(`[${text('.detail h2')}, ${total('.filters [aria-pressed=true]')}]`), ['Alert on events table bloat', 0]);
+    await page.click('.filters button >> Affected');
+    await page.click('.views button >> List');
+    check('the filter stays from the map to the list', await page.run(text('#list-title')), '28 items affected');
+    await page.click('.views button >> Map');
+    await page.click('.filters button >> Affected');
+    await page.settle();
+    check('a second press shows all again', await page.run(counts), [19, 12, 9, 6, 40]);
+    await leave(page, 'filters');
+
+    const buttons = await visit(open, '');
+    const place = await buttons.run(linkButton);
+    for (let i = 0; i < 5; i += 1) {
+      await buttons.run(`(document.querySelectorAll('.never-linked li button')[${i}].click(), 0)`);
+      await buttons.run('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(0))))');
+      check(`Link it does not travel on the way to item ${i + 1}`, await buttons.run(linkButton), place);
+      await buttons.settle();
+      check(`Link it stays put for item ${i + 1}`, await buttons.run(linkButton), place);
+    }
+    await leave(buttons, 'one place for the buttons');
+
+    const laptop = await visit(open, '', { width: 1280, height: 800, ...still });
+    check('Link it is in view at 1280 x 800', await laptop.run("(() => { const b = document.getElementById('link-it').getBoundingClientRect(); return b.bottom <= innerHeight && document.elementFromPoint(b.left + 9, b.top + 9)?.id === 'link-it'; })()"));
+    await leave(laptop, 'laptop');
   },
 
   async 'mishaps'(open) {
@@ -354,12 +406,13 @@ const scenarios = {
     await leave(lost, 'post lost');
 
     const unsure = await visit(open, '?state=unsure');
-    check('a guess has its own place', await unsure.run("document.querySelector('.filters').textContent.replace(/\\s+/g, ' ').trim()"), 'Affected 25Needs review 15Never linked 5AI not sure 3');
+    check('a guess has its own place', await unsure.run("document.querySelector('.filters').textContent.replace(/\\s+/g, ' ').trim()"), 'Affected 25Needs review 15Never linked 5AI not sure 3Show all');
     check('a guess comes last in the panel', await unsure.run("[...document.querySelectorAll('.never-linked li .where')].slice(-2).every((e) => e.textContent.endsWith(', not sure'))"));
     check('a guess, what it looks like', await unsure.run(AUDIT), CLEAN);
     await unsure.run("(document.querySelector('.never-linked li:last-child button').click(), 0)");
     await unsure.settle();
-    check('the open guess says so', await unsure.run("document.querySelector('.open-text').textContent.includes('AI is not sure. May rely on')"));
+    check('the open guess says so', await unsure.run("document.querySelector('.detail .state').textContent.includes('AI is not sure')"));
+    await unsure.click('.views button >> List');
     await unsure.click('.filters button >> AI not sure');
     check('the list shows only guesses', await unsure.run(text('#list-title')), '3 items where AI is not sure');
     await leave(unsure, 'unsure');

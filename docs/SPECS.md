@@ -181,7 +181,7 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | BH-002 | App opened on a page never analysed | The decision and its sentences show within 3 s, linked items as they arrive |
 | BH-003 | Items are being checked | Counts and names fill in. "Checked 16 of 40" |
 | BH-004 | Opened again on the same page version | The saved result shows at once with its date and "Check again" |
-| BH-005 | Something nobody linked was found | It is in the panel with its quote and two buttons, with no click needed |
+| BH-005 | Something nobody linked was found | The first one is open with no click needed: its quote in the panel, the reason and two buttons in the column next to it. One click opens another |
 | BH-006 | Link it | Jira gets a link to the page, the item flies into the circle, Undo removes it |
 | BH-007 | Not related | It leaves and stays away next time. Undo brings it back, and later "Bring it back" at the end of the list |
 | BH-008 | A ball is picked | One camera move into that sentence. Escape or "see all" goes back |
@@ -197,6 +197,7 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | BH-018 | Map or list | Same items, same actions, same counts |
 | BH-020 | AI had to guess | The item counts as Needs review, never as Affected, says "AI is not sure", and has its own filter |
 | BH-021 | A ticket relies on the decision but shares no word with it | AI can still find it among the 100 latest tickets. The screen says how many it looked through |
+| BH-022 | Affected, Needs review or Never linked is pressed | The map or the list on screen shows only those. The view does not change, and a second press shows all |
 | BH-019 | Remove sample | Deletes only what the app created, after a confirmation that lists it |
 
 ## Sample decision

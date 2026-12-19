@@ -24,8 +24,10 @@ export const LABEL = { width: 138, gap: 2, topicLine: 18, noteHeight: 18 };
 /** The picked sentence stands here, and the camera magnifies the map by `scale` on the way in. */
 export const ZOOM = { x: 450, y: 410, ballRadius: 56, scale: 2.3, coreY: 262, coreRadius: 32 };
 
-/** The open never linked item. It has room for the tallest one, so its buttons never move. */
-export const SLOT = { markerX: 564, textX: 584, textWidth: 230, top: 202, height: 204, buttonsTop: 160, markerDrop: 12 };
+/** Never linked items stand in two columns: the marker's centre, `markerDrop` below the top of the row, and the text. */
+export const SLOT = { markerX: 564, textX: 584, textWidth: 230, top: 208, markerDrop: 12 };
+/** The frame around the open item. */
+export const FRAME = { x: 547, width: 276, above: 7, below: 6 };
 export const PANEL = { x: 540, y: 120, width: 290 };
 
 const place = (x: number, y: number, maxGlow: number): Place => ({ x, y, maxGlow });
@@ -59,7 +61,7 @@ export function gapFor(at: Point, index: number): Point {
 }
 
 /** A cautious guess. CSS cuts the title at this many lines, so a wrong guess can never cause an overlap. */
-export function linesNeeded(text: string, charactersPerLine: number) {
+export function linesNeeded(text: string, charactersPerLine: number, most = 2) {
   let lines = 1;
   let used = 0;
   for (const word of text.split(/\s+/)) {
@@ -69,58 +71,74 @@ export function linesNeeded(text: string, charactersPerLine: number) {
     }
     used += (used > 0 ? 1 : 0) + word.length;
   }
-  return Math.min(2, lines);
+  return Math.min(most, lines);
 }
 
 const MORE_HEIGHT = 44;
 
-/** Closed items in the panel: at most five, fewer when long names would push the panel off the stage. */
-export function panelRows(titles: string[]) {
-  const top = SLOT.top + SLOT.height + 14;
-  for (let shown = Math.min(5, titles.length); ; shown -= 1) {
-    const rows: Row[] = [];
-    let y = top;
-    for (const title of titles.slice(0, shown)) {
-      const lines = linesNeeded(title, 28);
-      const height = 23 * lines + 18 + 8;
-      rows.push({ y, height, lines });
-      y += height + 8;
-    }
-    const hidden = titles.length - shown;
-    const bottom = y + (hidden > 0 ? MORE_HEIGHT + 2 : 6);
-    if (bottom <= STAGE.height - 6 || shown === 0) return { rows, hidden, moreY: y, bottom };
+export interface Words {
+  title: string;
+  quote: string;
+}
+export interface RightRow extends Row {
+  /** Which item stands here. Its place in the order never changes. */
+  index: number;
+  /** The part that can be pressed. Below it, the open item shows its quote. */
+  press: number;
+  quoteLines: number;
+}
+
+function sizeOf({ title, quote }: Words) {
+  const lines = linesNeeded(title, 28);
+  const press = 23 * lines + 18 + 5;
+  const quoteLines = quote ? linesNeeded(quote, 33, 3) : 0;
+  return { lines, press, quoteLines, open: press + 20 * quoteLines };
+}
+
+/** The open item always shows, whatever its place, and so do the first `most` others. */
+const shownRows = (items: Words[], openAt: number, most: number) =>
+  items.map((_, i) => i).filter((i) => i === openAt || (openAt >= 0 && i > openAt ? i - 1 : i) < most);
+
+/** The panel shows at most six items, fewer when long names would push it off the stage. `openAt` is -1 when none is open. */
+export function panelRows(items: Words[], openAt: number) {
+  const closed = items.length - (openAt < 0 ? 0 : 1);
+  for (let most = Math.min(openAt < 0 ? 6 : 5, closed); ; most -= 1) {
+    let y = SLOT.top;
+    const rows = shownRows(items, openAt, most).map((index): RightRow => {
+      const { open, ...size } = sizeOf(items[index]!);
+      const row = { index, y, height: index === openAt ? open : size.press, ...size };
+      y += row.height + 14;
+      return row;
+    });
+    const hidden = closed - most;
+    const bottom = y + (hidden > 0 ? MORE_HEIGHT - 4 : 0);
+    if (bottom <= STAGE.height - 6 || most === 0) return { rows, hidden, moreY: y - 6, bottom };
   }
 }
 
-/**
- * Never linked items of one sentence. `foundInTotal` counts answered ones too,
- * so the open item keeps its place while someone works through the list.
- */
-export function zoomRightRows(closed: number, foundInTotal: number) {
-  const slotTop = foundInTotal <= 8 ? SLOT.top : 84;
-  const shown = closed >= 11 ? 10 : closed;
-  const hidden = closed - shown;
-  const top = slotTop + SLOT.height + 18;
-  const space = STAGE.height - 20 - top - (hidden > 0 ? MORE_HEIGHT : 0);
-  const pitch = Math.min(100, space / Math.max(shown, 1));
+/** Never linked items of one sentence. `foundInTotal` counts answered ones too, so the top stays while someone works through them. */
+export function zoomRightRows(items: Words[], openAt: number, foundInTotal: number) {
+  const closed = items.length - (openAt < 0 ? 0 : 1);
+  const most = closed >= 11 ? 10 : closed;
+  const hidden = closed - most;
+  const room = 10;
+  let y = foundInTotal <= 8 ? 202 : 84;
+  const taken = openAt < 0 ? 0 : sizeOf(items[openAt]!).open + 2 * room;
+  const pitch = Math.min(100, (STAGE.height - 20 - y - taken - (hidden > 0 ? MORE_HEIGHT : 0)) / Math.max(most, 1));
   const roomy = pitch >= 92;
-  const step = roomy ? pitch : Math.min(60, pitch);
-  const rows = Array.from({ length: shown }, (_, i): Row => ({
-    y: top + i * step,
-    height: roomy ? 84 : 44,
-    lines: roomy ? 2 : 1,
-  }));
-  return { slotTop, rows, roomy, hidden, moreY: top + shown * step };
-}
-
-/** Opens the item at `index` where it stands: the ones above it move up against the slot's place, and the slot follows them. */
-export function openInPlace({ rows, moreY }: { rows: Row[]; moreY: number }, slotTop: number, index: number) {
-  const first = rows[0]?.y ?? 0;
-  const at = Math.min(index, rows.length);
-  return {
-    slotTop: at === 0 ? slotTop : slotTop + (rows[at]?.y ?? moreY) - first,
-    rows: rows.map((row, i) => (i < at ? { ...row, y: row.y - first + slotTop } : row)),
-  };
+  const rows = shownRows(items, openAt, most).map((index): RightRow => {
+    const { open, ...size } = sizeOf(items[index]!);
+    if (index === openAt) {
+      const row = { index, y: y + room, height: open, ...size };
+      y += open + 2 * room;
+      return row;
+    }
+    const height = roomy ? 84 : 44;
+    const row = { index, y, height, press: height, lines: roomy ? 2 : 1, quoteLines: size.quoteLines };
+    y += roomy ? pitch : Math.min(60, pitch);
+    return row;
+  });
+  return { rows, hidden, moreY: y };
 }
 
 /** Linked items of one sentence. `x` is the marker, on a slight arc around the ball. */

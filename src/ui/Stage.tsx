@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { Item, Letter, Result } from '../shared/types';
-import { byUrgency, count, isAffected, isNeverLinked, isShown, reliesOn, whereFrom } from './items';
+import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, passes, reliesOn, whereFrom, type Filter } from './items';
 import {
   BALL_RADIUS,
   CORE,
+  FRAME,
   LABEL,
   SLOT,
   STAGE,
@@ -12,7 +13,6 @@ import {
   cameraOut,
   glowRadius,
   hotRadius,
-  openInPlace,
   panelRows,
   placesFor,
   obstaclesFor,
@@ -20,12 +20,11 @@ import {
   throughCamera,
   zoomLeftRows,
   zoomRightRows,
+  type RightRow,
 } from './layout';
 import { Marker, ringSplit } from './marks';
 import { NeverLinked, cssVars, gapOf } from './NeverLinked';
-import type { Answer } from './useAnalysis';
 
-export type Filter = 'affected' | 'review' | 'never' | 'unsure' | null;
 export type Change = Letter | 'all' | null;
 
 interface Props {
@@ -35,20 +34,24 @@ interface Props {
   changing: Change;
   /** Goes up with every "Play again", so the preview starts over. */
   play: number;
-  openId: string | null;
+  /** Everything outside the filter steps back, and the numbers count only what passes it. */
+  filter: Filter;
+  /** Never linked and still to answer, in a fixed order. */
+  toAnswer: Item[];
+  open: Item | undefined;
+  /** True after a press on an item, which moves faster than the camera. */
+  switching: boolean;
   justLinked: string | null;
   /** The opening plays once, not each time someone comes back from the list. */
   arriving: boolean;
   onPick: (letter: Letter | null) => void;
   onOpen: (item: Item) => void;
   onDetail: (item: Item) => void;
-  /** `thenOpen` is the item that takes the place of the answered one. */
-  onAnswer: (item: Item, answer: Answer, thenOpen?: string) => void;
   onMore: (filter: Filter) => void;
 }
 
 export function Stage(props: Props) {
-  const { result, checking, picked, changing, play, openId, justLinked } = props;
+  const { result, checking, picked, changing, play, filter, toAnswer, open, justLinked } = props;
   const { decision, sentences } = result;
   const items = result.items.filter(isShown);
   const found = result.items.filter((item) => item.source === 'found' && item.state === 'checked');
@@ -60,12 +63,14 @@ export function Stage(props: Props) {
   const [closeUp, setCloseUp] = useState(picked);
   if (picked && picked !== closeUp) setCloseUp(picked);
 
-  const toAnswer = byUrgency(items.filter((item) => isNeverLinked(item) && (!picked || reliesOn(item, picked))));
-  const open = toAnswer.find((item) => item.id === openId) ?? toAnswer[0];
-  const openAt = open ? toAnswer.indexOf(open) : 0;
-  const closed = toAnswer.filter((item) => item !== open);
-  const slotY = openInPlace(panelRows(closed.map((item) => item.title)), SLOT.top, openAt).slotTop + SLOT.markerDrop;
+  const openAt = open ? toAnswer.indexOf(open) : -1;
+  const words = toAnswer.map((item) => ({ title: item.title, quote: evidenceFor(item, picked)?.quote ?? '' }));
+  const foundHere = picked ? found.filter((item) => reliesOn(item, picked)) : found;
+  const panel = panelRows(words, openAt);
+  const right = picked ? zoomRightRows(words, openAt, foundHere.length) : panel;
+  const openY = (right.rows.find((row) => row.index === openAt)?.y ?? SLOT.top) + SLOT.markerDrop;
   const linked = items.filter((item) => !isNeverLinked(item));
+  const counted = items.filter((item) => passes(item, filter));
   const unplaced = items.filter((item) => item.evidence.length === 0);
   const gap = open && gapOf(open, found, sentences, places);
   const glows = sentences.map((s, i) => glowRadius(linked.filter((item) => reliesOn(item, s.id)).length, places[i]!));
@@ -73,7 +78,7 @@ export function Stage(props: Props) {
 
   return (
     <section
-      className={['stage', picked && 'zoomed', props.arriving && 'arriving'].filter(Boolean).join(' ')}
+      className={['stage', picked && 'zoomed', props.arriving && 'arriving', props.switching && 'switching', filter && `only-${filter}`].filter(Boolean).join(' ')}
       aria-label={picked ? `Map, sentence ${picked}` : 'Map'}
     >
       <div className="halves" />
@@ -93,12 +98,16 @@ export function Stage(props: Props) {
             return (
               <g key={i}>
                 {own.length > 0 && <circle className="clearing" cx={at.x} cy={at.y} r={glow} />}
-                {Array.from({ length: 9 }, (_, n) => (
-                  <circle key={n} className="glow" cx={at.x} cy={at.y} r={(glow * (n + 1)) / 9} />
-                ))}
-                {Array.from({ length: 7 }, (_, n) => (
-                  <circle key={n} className="glow hot" cx={at.x} cy={at.y} r={(hot * (n + 1)) / 7} />
-                ))}
+                <g className="soft">
+                  {Array.from({ length: 9 }, (_, n) => (
+                    <circle key={n} className="glow" cx={at.x} cy={at.y} r={(glow * (n + 1)) / 9} />
+                  ))}
+                </g>
+                <g className="warm">
+                  {Array.from({ length: 7 }, (_, n) => (
+                    <circle key={n} className="glow hot" cx={at.x} cy={at.y} r={(hot * (n + 1)) / 7} />
+                  ))}
+                </g>
               </g>
             );
           })}
@@ -106,11 +115,11 @@ export function Stage(props: Props) {
             places.map((at, i) => (
               <line key={`${play} ${i}`} className="lit" style={delay(i)} x1={CORE.x} y1={CORE.y} x2={at.x} y2={at.y} />
             ))}
-          {gap && !picked && (
+          {open && gap && !picked && (
             <g className="thread" key={open.id}>
               <circle className="gap" cx={gap.x} cy={gap.y} r="7" />
               <path
-                d={threadPath({ x: gap.x + 8, y: gap.y }, { x: SLOT.markerX - 13, y: slotY }, inTheWay).d}
+                d={threadPath({ x: gap.x + 8, y: gap.y }, { x: FRAME.x, y: openY }, inTheWay).d}
               />
             </g>
           )}
@@ -122,16 +131,22 @@ export function Stage(props: Props) {
           return (
             <div key={s.id} className="topic" style={{ left: at.x - LABEL.width / 2, top: at.y + glow + LABEL.gap }}>
               <strong>{s.topic}</strong>
-              <span>{own.length === 0 ? (checking ? 'Checking' : 'No items') : `${own.filter(isAffected).length} of ${own.length} affected`}</span>
+              <span>
+                {filter
+                  ? `${own.filter((item) => passes(item, filter)).length} ${NOTE_WORDS[filter]}`
+                  : own.length === 0
+                    ? checking ? 'Checking' : 'No items'
+                    : `${own.filter(isAffected).length} of ${own.length} affected`}
+              </span>
             </div>
           );
         })}
         {found.map((item) => {
           const at = item.answer === 'linked' && gapOf(item, found, sentences, places);
           if (!at) return null;
-          const from = cssVars({ '--from-x': `${SLOT.markerX - at.x}px`, '--from-y': `${slotY - at.y}px` });
+          const from = cssVars({ '--from-x': `${SLOT.markerX - at.x}px`, '--from-y': `${openY - at.y}px` });
           return (
-            <span key={item.id} className={item.id === justLinked ? 'in-glow fly' : 'in-glow'} style={{ left: at.x, top: at.y, ...from }}>
+            <span key={item.id} className={['in-glow', item.id === justLinked && 'fly', !passes(item, filter) && 'dim'].filter(Boolean).join(' ')} style={{ left: at.x, top: at.y, ...from }}>
               <Marker item={item} />
             </span>
           );
@@ -146,10 +161,10 @@ export function Stage(props: Props) {
           leaving={!picked}
           result={result}
           linked={byUrgency(linked.filter((item) => reliesOn(item, closeUp)))}
-          open={picked ? open : undefined}
+          filter={filter}
+          toAnswer={toAnswer}
           openAt={openAt}
-          closed={picked ? closed : []}
-          foundHere={found.filter((item) => reliesOn(item, closeUp)).length}
+          right={picked ? right.rows : []}
           lit={changing !== null}
           play={play}
           onDetail={props.onDetail}
@@ -158,7 +173,7 @@ export function Stage(props: Props) {
       )}
 
       {sentences.map((s, i) => {
-        const own = items.filter((item) => reliesOn(item, s.id));
+        const own = items.filter((item) => reliesOn(item, s.id) && passes(item, filter));
         const at = places[i]!;
         const isPicked = s.id === picked;
         const to = isPicked ? ZOOM : camera ? throughCamera(at, camera) : at;
@@ -170,8 +185,8 @@ export function Stage(props: Props) {
             id={`ball-${s.id}`}
             type="button"
             className={['ball', camera && !isPicked && 'gone', (changing === 'all' || changing === s.id) && 'changing'].filter(Boolean).join(' ')}
-            style={{ transform: `translate(${to.x}px, ${to.y}px) scale(${scale})`, background: ringSplit(own) }}
-            aria-label={`Sentence ${s.id}, ${count(own.length, 'item')}, ${own.filter(isAffected).length} affected. Zoom ${isPicked ? 'out' : 'in'}`}
+            style={{ transform: `translate(${to.x}px, ${to.y}px) scale(${scale})`, background: ring(own, filter) }}
+            aria-label={`Sentence ${s.id}, ${filter ? `${own.length} ${NOTE_WORDS[filter]}` : `${count(own.length, 'item')}, ${own.filter(isAffected).length} affected`}. Zoom ${isPicked ? 'out' : 'in'}`}
             onClick={() => props.onPick(isPicked ? null : s.id)}
           >
             <span className="ball-face">
@@ -188,14 +203,14 @@ export function Stage(props: Props) {
         disabled={!picked}
         style={{
           transform: picked ? `translate(${ZOOM.x}px, ${ZOOM.coreY}px) scale(${ZOOM.coreRadius / CORE.radius})` : `translate(${CORE.x}px, ${CORE.y}px)`,
-          background: ringSplit(items),
+          background: ring(counted, filter),
         }}
-        aria-label={picked ? `${count(items.length, 'item')}, see all. Zoom out` : `${count(items.length, 'item')} in total`}
+        aria-label={picked ? `${count(counted.length, 'item')}, see all. Zoom out` : filter ? `${counted.length} ${NOTE_WORDS[filter]}` : `${count(counted.length, 'item')} in total`}
         onClick={() => props.onPick(null)}
       >
         <span className="ball-face">
-          <strong>{items.length}</strong>
-          <span>{picked ? 'see all' : items.length === 1 ? 'item' : 'items'}</span>
+          <strong>{counted.length}</strong>
+          <span>{picked ? 'see all' : counted.length === 1 ? 'item' : 'items'}</span>
         </span>
       </button>
 
@@ -215,13 +230,15 @@ export function Stage(props: Props) {
         places={places}
         items={toAnswer}
         open={open}
-        found={picked ? found.filter((item) => reliesOn(item, picked)) : found}
+        found={foundHere}
+        rows={right.rows}
+        hidden={right.hidden}
+        moreY={right.moreY}
+        panelBottom={panel.bottom}
         picked={picked}
+        filter={filter}
         checking={checking}
-        previewing={changing !== null}
         onOpen={props.onOpen}
-        onDetail={props.onDetail}
-        onAnswer={(item, answer) => props.onAnswer(item, answer, (toAnswer[openAt + 1] ?? toAnswer[openAt - 1])?.id)}
         onMore={() => props.onMore('never')}
       />
 
@@ -232,6 +249,8 @@ export function Stage(props: Props) {
   );
 }
 
+const NOTE_WORDS = { affected: 'affected', review: 'to review', never: 'never linked', unsure: 'not sure' };
+const ring = (items: Item[], filter: Filter) => (filter === 'never' && items.length > 0 ? 'var(--ai)' : ringSplit(items));
 const delay = (order: number) => ({ animationDelay: `${200 + order * 45}ms` });
 
 interface CloseUpProps {
@@ -240,10 +259,10 @@ interface CloseUpProps {
   leaving: boolean;
   result: Result;
   linked: Item[];
-  open: Item | undefined;
+  filter: Filter;
+  toAnswer: Item[];
   openAt: number;
-  closed: Item[];
-  foundHere: number;
+  right: RightRow[];
   lit: boolean;
   play: number;
   onDetail: (item: Item) => void;
@@ -251,16 +270,17 @@ interface CloseUpProps {
 }
 
 /** What one sentence looks like from close by: linked items on the left, lines to both sides. */
-function CloseUp({ letter, away, leaving, result, linked, open, openAt, closed, foundHere, lit, play, onDetail, onMore }: CloseUpProps) {
+function CloseUp({ letter, away, leaving, result, linked: all, filter, toAnswer, openAt, right, lit, play, onDetail, onMore }: CloseUpProps) {
+  // Nobody has to look for a match behind "more in the list" while others take the places.
+  const linked = all.length > 11 ? [...all].sort((a, b) => Number(passes(b, filter)) - Number(passes(a, filter))) : all;
   const { rows, hidden, moreY } = zoomLeftRows(linked.map((item) => item.title));
-  const zoomed = zoomRightRows(closed.length, foundHere);
-  const right = openInPlace(zoomed, zoomed.slotTop, openAt);
   const left = ZOOM.x - ZOOM.ballRadius;
   const start = ZOOM.x + ZOOM.ballRadius;
   const lines = [
-    ...[...(open ? [{ item: open, top: right.slotTop }] : []), ...right.rows.map((row, i) => ({ item: closed[i]!, top: row.y }))].map(({ item, top }) => {
-      const y = top + SLOT.markerDrop;
-      return { item, d: `M${start} ${ZOOM.y}C${start + 34} ${ZOOM.y} ${start + 8} ${y} ${SLOT.markerX - 13} ${y}`, dashed: true };
+    ...right.map((row) => {
+      const y = row.y + SLOT.markerDrop;
+      const end = row.index === openAt ? FRAME.x : SLOT.markerX - 13;
+      return { item: toAnswer[row.index]!, d: `M${start} ${ZOOM.y}C${start + 34} ${ZOOM.y} ${start + 8} ${y} ${end} ${y}`, dashed: true };
     }),
     ...rows.map((row, i) => {
       const y = row.y + row.height / 2;
@@ -275,7 +295,7 @@ function CloseUp({ letter, away, leaving, result, linked, open, openAt, closed, 
         <line className="divider" x1={ZOOM.x} y1="0" x2={ZOOM.x} y2={STAGE.height} />
         <line className="stem" x1={ZOOM.x} y1={ZOOM.coreY} x2={ZOOM.x} y2={ZOOM.y} />
         {lines.map(({ item, d, dashed }) => (
-          <path key={item.id} d={d} className={[isAffected(item) ? 'line affected' : 'line', dashed && 'dashed'].filter(Boolean).join(' ')} />
+          <path key={item.id} d={d} className={[isAffected(item) ? 'line affected' : 'line', dashed && 'dashed', !passes(item, filter) && 'dim'].filter(Boolean).join(' ')} />
         ))}
         {lines
           .filter(({ item }) => litOrder.includes(item.id))
@@ -291,7 +311,7 @@ function CloseUp({ letter, away, leaving, result, linked, open, openAt, closed, 
           const others = item.evidence.filter((e) => e.sentence !== letter).map((e) => e.sentence);
           const order = litOrder.indexOf(item.id);
           return (
-            <li key={item.id} style={{ top: row.y, height: row.height, width: row.x + 12, ...cssVars({ '--lines': row.lines }) }}>
+            <li key={item.id} className={passes(item, filter) ? undefined : 'dim'} style={{ top: row.y, height: row.height, width: row.x + 12, ...cssVars({ '--lines': row.lines }) }}>
               <button type="button" title={item.title} onClick={() => onDetail(item)}>
                 <span className="name">
                   <span className="title">{item.title}</span>

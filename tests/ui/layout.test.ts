@@ -6,6 +6,7 @@ import {
   BALL_RADIUS,
   CIRCLE,
   CORE,
+  FRAME,
   LABEL,
   PANEL,
   SLOT,
@@ -15,7 +16,6 @@ import {
   glowRadius,
   hotRadius,
   linesNeeded,
-  openInPlace,
   panelRows,
   crossed,
   obstaclesFor,
@@ -23,6 +23,7 @@ import {
   threadPath,
   zoomLeftRows,
   zoomRightRows,
+  type RightRow,
 } from '../../src/ui/layout';
 
 interface Box {
@@ -70,7 +71,7 @@ describe.each([1, 2, 3, 4, 5, 6])('first screen with %i sentences', (count) => {
       for (let nth = 0; nth < 7; nth += 1)
         for (const y of [214, 300, 400, 500, 600]) {
           const gap = gapFor(at, nth);
-          const { curves } = threadPath({ x: gap.x + 8, y: gap.y }, { x: SLOT.markerX - 13, y }, inTheWay);
+          const { curves } = threadPath({ x: gap.x + 8, y: gap.y }, { x: FRAME.x, y }, inTheWay);
           expect(crossed(curves, circles), `${i} ${nth} ${y}`).toBeLessThan(40); // less than one pixel deep
         }
     });
@@ -117,55 +118,56 @@ describe.each([1, 2, 3, 4, 5, 6])('first screen with %i sentences', (count) => {
   });
 });
 
-const slotBox = (top: number) => box('open item', SLOT.markerX - 12, top, STAGE.width - SLOT.markerX + 12, SLOT.height);
-const rightBoxes = (rows: { y: number; height: number }[], hidden: number, moreY: number) => [
-  ...rows.map((row, i) => box(`row ${i}`, 552, row.y, 262, row.height)),
+const words = (count: number, seed: number) =>
+  titles(count, seed).map((title, i) => ({ title, quote: ['Short quote of one line.', LONG, LONG.repeat(3)][(i + seed) % 3]! }));
+/** Every row as drawn: the open one with its frame around it, which may not touch a neighbour. */
+const rightBoxes = (rows: RightRow[], openAt: number, hidden: number, moreY: number) => [
+  ...rows.map((row) =>
+    row.index === openAt
+      ? box('open item', FRAME.x, row.y - FRAME.above, FRAME.width, row.height + FRAME.above + FRAME.below)
+      : box(`row ${row.index}`, 552, row.y, 262, row.height),
+  ),
   ...(hidden ? [box('more', SLOT.textX, moreY, 200, 44)] : []),
 ];
+function checkRows({ rows, hidden, moreY }: { rows: RightRow[]; hidden: number; moreY: number }, count: number, openAt: number) {
+  expect(rows.length + hidden).toBe(count);
+  expect(rows.map((row) => row.index)).toEqual(rows.map((row) => row.index).sort((a, b) => a - b));
+  if (openAt >= 0) expect(rows.some((row) => row.index === openAt)).toBe(true);
+  rows.forEach((row) => expect(row.press).toBeGreaterThanOrEqual(44));
+  return rightBoxes(rows, openAt, hidden, moreY);
+}
 
-test('panel: up to 60 items never overlap, and every one is shown or counted', () => {
-  for (let count = 0; count <= 59; count += 1)
-    for (let seed = 0; seed < 3; seed += 1) {
-      const { rows, hidden, moreY, bottom } = panelRows(titles(count, seed));
-      expect(problems([slotBox(SLOT.top), ...rightBoxes(rows, hidden, moreY)])).toEqual([]);
-      expect(rows.length + hidden).toBe(count);
-      expect(rows.length).toBeLessThanOrEqual(5);
-      expect(bottom).toBeLessThanOrEqual(STAGE.height);
-      rows.forEach((row) => expect(row.height).toBeGreaterThanOrEqual(44));
-    }
+test('panel: whichever item is open, nothing overlaps, the order stays, and every one is shown or counted', () => {
+  for (const count of [0, 1, 2, 3, 5, 6, 7, 14, 60])
+    for (let openAt = -1; openAt < count; openAt += 1)
+      for (let seed = 0; seed < 3; seed += 1) {
+        const panel = panelRows(words(count, seed), openAt);
+        const inside = [box('heading', 560, PANEL.y + 16, 256, 48), ...checkRows(panel, count, openAt)];
+        expect(problems(inside)).toEqual([]);
+        expect(panel.rows.length).toBeLessThanOrEqual(6);
+        expect(panel.bottom).toBeLessThanOrEqual(STAGE.height);
+        inside.forEach((b) => expect(b.bottom).toBeLessThanOrEqual(panel.bottom));
+      }
 });
 
 test('panel: 60 items with 14 never linked show 6 and "8 more in the list"', () => {
   const neverLinked = byUrgency(sampleResult(60).items.filter(isNeverLinked));
   expect(neverLinked).toHaveLength(14);
-  expect(panelRows(neverLinked.slice(1).map((item) => item.title)).hidden).toBe(8);
+  expect(panelRows(neverLinked.map((item) => ({ title: item.title, quote: item.evidence[0]!.quote })), 0).hidden).toBe(8);
 });
 
-test('zoomed in, right: rows never overlap, and the open item keeps its place while people answer', () => {
-  for (let found = 1; found <= 60; found += 1) {
-    const slots = new Set<number>();
-    for (let closed = 0; closed < found; closed += 1) {
-      const { slotTop, rows, hidden, moreY } = zoomRightRows(closed, found);
-      slots.add(slotTop);
-      expect(problems([box('heading', 560, 14, 256, 26), slotBox(slotTop), ...rightBoxes(rows, hidden, moreY)])).toEqual([]);
-      expect(rows.length + hidden).toBe(closed);
-      expect(rows.length).toBeLessThanOrEqual(10);
-      rows.forEach((row) => expect(row.height).toBeGreaterThanOrEqual(44));
-    }
-    expect(slots.size).toBe(1);
-  }
-});
-
-test('an item opens in place: nothing overlaps and the order stays', () => {
-  for (let count = 1; count <= 14; count += 1)
-    for (let index = 0; index < count; index += 1) {
-      const zoomed = zoomRightRows(count - 1, count);
-      for (const [side, top] of [[panelRows(titles(count - 1, 1)), SLOT.top], [zoomed, zoomed.slotTop]] as const) {
-        const { slotTop, rows } = openInPlace(side, top, index);
-        expect(problems([slotBox(slotTop), ...rightBoxes(rows, side.hidden, side.moreY)])).toEqual([]);
-        expect(rows.filter((row) => row.y < slotTop)).toHaveLength(Math.min(index, rows.length));
+test('zoomed in, right: the same, and the top stays while people answer', () => {
+  for (const found of [1, 3, 8, 9, 14, 40, 60]) {
+    const tops = new Set<number>();
+    for (let count = 1; count <= found; count += 1)
+      for (let openAt = -1; openAt < count; openAt += 1) {
+        const zoomed = zoomRightRows(words(count, found % 3), openAt, found);
+        if (openAt === 0) tops.add(zoomed.rows[0]!.y);
+        expect(problems([box('heading', 560, 14, 256, 26), ...checkRows(zoomed, count, openAt)])).toEqual([]);
+        expect(zoomed.rows.length).toBeLessThanOrEqual(11);
       }
-    }
+    expect(tops.size).toBe(1);
+  }
 });
 
 test('zoomed in, left: up to 60 rows never overlap, stay left of the ball, and 12 show as 11 and a count', () => {
