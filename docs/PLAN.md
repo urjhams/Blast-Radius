@@ -12,8 +12,8 @@ Deadline: Tuesday 2026-12-22, 21:00 CET. Submit by 19:00.
 | DS-1 | Open ADR-012, press Blast Radius | 40 items rely on this decision, 5 were never linked |
 | DS-2 | Press Link it on "Alert on events table bloat" | It flies into the circle, Jira has the link |
 | DS-3 | Pick sentence B | Camera moves into the 12 items that rely on it |
-| DS-4 | What if this changes? | Four items light up, the plan fills in with quotes |
-| DS-5 | Draft 4 comments, then Post | Four comments in Jira, each with its link |
+| DS-4 | What if this changes? | Nine items light up, the plan fills in with quotes. All of the decision would affect 28 |
+| DS-5 | Draft 8 comments, then Post | Eight comments in Jira, each with its link. The ninth item is a page |
 
 A task that improves none of these goes to the backlog.
 
