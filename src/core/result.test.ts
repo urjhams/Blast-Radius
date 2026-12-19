@@ -48,7 +48,7 @@ test('joins batches, and an unanswered batch is marked only when finished', () =
   const result = joinResult(run, [first, undefined], { '9': 'linked', '8': 'linked' }, true);
   expect(result.items.map(({ id, state, answer }) => [id, state, answer])).toEqual([['0', 'checked', null], ['8', 'failed', null], ['9', 'waiting', 'linked']]);
   expect(result).toMatchObject({ notAffected: 7, found: 84, checked: 10, savedAnswer: false });
-  expect(result.sentences.map(({ topic }) => topic)).toEqual(['New name', 'LISTEN/NOTIFY', '13 months', 'JSONB']);
+  expect(result.sentences.map(({ topic }) => topic)).toEqual(['New name', 'Consumer polling', 'Event retention', 'JSONB payloads']);
   expect(joinResult(run, [], {}, false).items.every(({ state }) => state === 'waiting')).toBe(true);
 });
 

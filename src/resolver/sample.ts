@@ -2,7 +2,7 @@ import { route } from '@forge/api';
 import { keys } from '../core/keys';
 import { labelJql } from '../core/search';
 import { textToAdf } from '../core/text';
-import { SAMPLE_ITEMS, SAMPLE_LABEL, SAMPLE_RESULT, SAMPLE_SENTENCES } from '../shared/sample';
+import { SAMPLE_ITEMS, SAMPLE_LABEL, SAMPLE_RESULT, SAMPLE_SENTENCES, SAMPLE_TEXTS } from '../shared/sample';
 import type { Item, Letter, Result } from '../shared/types';
 import { ownLinkId, OWNER_PROPERTY, readPages, readTickets, searchTicketIds } from './find';
 import { eachOf, ignore, isRefused, Problem, statusOf, type Visit } from './shared';
@@ -35,9 +35,9 @@ const CONTEXT: Partial<Record<Letter, string>> = {
   C: 'We keep 13 months of events.',
   D: 'Event payloads are JSONB.',
 };
-const lines = ({ evidence }: Item): string[] => [
-  CONTEXT[evidence[0]!.sentence]!,
-  ...evidence.map(({ quote }) => quote),
+const lines = (i: number): string[] => [
+  CONTEXT[SAMPLE_TEXTS[i]!.about]!,
+  ...SAMPLE_TEXTS[i]!.lines,
   'Sample data, made by Blast Radius.',
 ];
 
@@ -103,7 +103,7 @@ async function createTickets(visit: Visit, sample: Sample) {
         issuetype: { id: type.id },
         summary: item.title,
         labels: [SAMPLE_LABEL],
-        description: textToAdf(lines(item).join('\n')),
+        description: textToAdf(lines(i).join('\n')),
       },
       properties: [{ key: OWNER_PROPERTY, value: { name: item.owner } }],
     };
@@ -148,7 +148,7 @@ async function createPages(visit: Visit, sample: Sample) {
   try {
     await eachOf(visit, pagePositions.filter((i) => !sample.pages[i]?.ready), async (i) => {
       const item = SAMPLE_ITEMS[i]!;
-      const page = (sample.pages[i] ??= await createPage(visit, sample, item.title, lines(item).map(paragraph).join('')));
+      const page = (sample.pages[i] ??= await createPage(visit, sample, item.title, lines(i).map(paragraph).join('')));
       await addLabels(visit, page.id, [SAMPLE_LABEL]);
       const property = { key: OWNER_PROPERTY, value: { name: item.owner } };
       await visit.products

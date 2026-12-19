@@ -644,6 +644,28 @@ button:focus-visible .title {
   pointer-events: none;
   animation: wave 700ms cubic-bezier(0.15, 0.6, 0.3, 1) 40ms;
 }
+/* AI needs about five seconds for its first answer. Something has to move in the meantime. */
+.pulse {
+  width: 470px;
+  height: 470px;
+  margin: -235px 0 0 -235px;
+  border: 3px solid var(--ai);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: wave 1800ms cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+.bar.busy::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  margin-top: -6px;
+  border-radius: 3px;
+  background: var(--ai);
+  opacity: 0.55;
+  animation: slide 1300ms ease-in-out infinite;
+}
 .caption {
   left: 74px;
   top: 680px;
@@ -1201,6 +1223,14 @@ textarea {
   from {
     transform: scale(0.12);
     opacity: 0.9;
+  }
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
   }
 }
 @keyframes pop {

@@ -4,7 +4,7 @@ See every ticket, page and person relying on a decision before you change it.
 
 Blast Radius is an Atlassian Forge app for Confluence and Jira. Open a Confluence page that holds a technical decision and press **Blast Radius** under its title. The app finds the tickets and pages that rely on it, including the ones nobody linked, and shows the quote that proves each one.
 
-![The map of a sample decision](docs/design/overview-dark.png)
+![The map of a sample decision](docs/app-map.png)
 
 ## Try it
 
@@ -13,7 +13,7 @@ Blast Radius is an Atlassian Forge app for Confluence and Jira. Open a Confluenc
 3. Pick a Jira project and a Confluence space, then press **Create sample decision**. This makes one decision page and 40 tickets and pages with invented names.
 4. Open the decision page and press **Blast Radius** under its title.
 
-The sample opens with example answers written by hand, and the screen says so. **Check with AI** runs it live. **Remove sample** on the app's page deletes what the app created.
+The sample opens with a saved AI answer, and the screen says so. **Check again with AI** runs it live. **Remove sample** on the app's page deletes what the app created.
 
 For your own page, put the decision below a heading called **Decision**.
 

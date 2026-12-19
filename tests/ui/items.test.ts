@@ -10,7 +10,7 @@ const item = (key: string) => items.find((one) => one.key === key)!;
 test('never linked comes first, then affected, then needs review', () => {
   const sorted = byUrgency(items);
   expect(sorted.slice(0, 5).map((one) => one.key)).toEqual(['OPS-19', 'LED-22', 'PAY-66', 'OPS-33', 'DATA-9']);
-  expect(sorted.slice(5).map((one) => one.impact)).toEqual([...Array(13).fill('affected'), ...Array(22).fill('review')]);
+  expect(sorted.slice(5).map((one) => one.impact)).toEqual([...Array(22).fill('affected'), ...Array(13).fill('review')]);
 });
 
 test('ruled out items are gone, and a found item waits until it is checked', () => {

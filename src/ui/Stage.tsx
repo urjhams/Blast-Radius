@@ -75,6 +75,7 @@ export function Stage(props: Props) {
       <div className="halves" />
       <div className="disc" />
       <div className="rim" />
+      {checking && !picked && <div className="pulse" style={{ left: CORE.x, top: CORE.y }} />}
 
       <div className="overview" style={camera ? { transform: cameraIn(camera) } : undefined} aria-hidden={picked !== null}>
         <svg width={STAGE.width} height={STAGE.height} aria-hidden="true">

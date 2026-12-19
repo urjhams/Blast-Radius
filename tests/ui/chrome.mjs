@@ -93,7 +93,7 @@ export async function withChrome(use) {
           await document.fonts.ready;
           const frame = () => new Promise(requestAnimationFrame);
           await frame(); await frame();
-          const running = () => document.getAnimations().filter((a) => a.playState === 'running');
+          const running = () => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations !== Infinity);
           while (running().length) {
             await Promise.all(running().map((a) => a.finished.catch(() => 0)));
             await frame();

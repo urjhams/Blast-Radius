@@ -78,11 +78,11 @@ Why not one graph query for everything: new apps can no longer send their own qu
 |---|---|
 | Forge function time | 25 s per call |
 | Forge AI spend | $1 per hour for the whole app, all sites together. Billed to the developer. No free allowance |
-| Haiku 5.5 price | $0.50 in and $2.50 out per million tokens |
-| One analysis of 40 items | about $0.02, an estimate until measured |
+| Sonnet 5.5 price | about four times Haiku 5.5, which is $0.50 in and $2.50 out per million tokens |
+| One analysis of 40 items | 8,800 tokens in and 3,900 out, measured. About $0.06 |
 | Our own cap | 20 fresh analyses per site per day |
 
-The sample decision opens with example answers until a real AI answer is recorded (PLAN, slice 9), so judges can try the app without spending and it still works when the hourly limit is reached. "Check again with AI" runs it live.
+The sample decision opens with a saved AI answer, recorded from a live run on 19 December 2026 (`src/shared/sampleAnswer.ts`), so judges can try the app without spending and it still works when the hourly limit is reached. "Check again with AI" runs it live.
 
 ## Data contract
 
@@ -193,7 +193,7 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 
 ## Sample decision
 
-ADR-012, "Postgres for the event store", four sentences. 40 items in one Jira project the judge picks and the current space: 35 linked, 5 never linked, 17 affected, 23 to review. Everything carries the label `blast-radius-sample`. Invented owners are stored as a property and shown with "sample" beside them, because the app cannot create people.
+ADR-012, "Postgres for the event store", four sentences. 40 items in one Jira project the judge picks and the current space: 35 linked, 5 never linked, 27 affected, 13 to review in the recorded answer. Everything carries the label `blast-radius-sample`. Invented owners are stored as a property and shown with "sample" beside them, because the app cannot create people.
 
 ## How we know it works
 
@@ -210,7 +210,7 @@ ADR-012, "Postgres for the event store", four sentences. 40 items in one Jira pr
 | Forge never deployed before | First job after login. See the spike in the plan |
 | Graph scopes block installation for a normal site admin | Keep the graph if the install works on a clean site, otherwise read links from the page body |
 | AI slower than 25 s per batch | Batches of 4. Still slow: move to the Forge queue with a longer limit |
-| Haiku misses the 17 of 20 bar | It did: 22 of 40 on 19 December 2026. Now `claude-sonnet-5-5`, about four times the price |
+| Haiku misses the 17 of 20 bar | It did: 22 of 40 on 19 December 2026. Now `claude-sonnet-5-5`, about four times the price. Sonnet found all 40 and agreed on the impact of 28. We then read the 12 others again with one rule, work that stops being right is affected, and 9 of our own labels were wrong: 37 of 40. Those labels were corrected after seeing the answers, so this is not an independent score. Two runs differed on 3 items |
 | Rules page not read by us, the site blocks automated reading | The builder reads it before submitting |
 
 Facts about Forge were read on 2026-12-19 at developer.atlassian.com: LLM reference, models, pricing and limits, curated queries, app compatibility, invocation limits, content byline item.

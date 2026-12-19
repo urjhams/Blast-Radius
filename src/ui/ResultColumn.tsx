@@ -65,7 +65,11 @@ function Summary({ result, checking, checked, total, problem, picked, onTryAgain
         {neverLinked > 0 && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
         {ownersText(items, false)}
       </p>
-      {checking && <Progress text={`Checked ${checked} of ${total}`} share={total ? checked / total : 0} />}
+      {checking && <Progress
+          text={total === 0 ? 'Finding tickets and pages' : checked === 0 ? `AI is reading ${count(total, 'item')}` : `Checked ${checked} of ${total}`}
+          share={total ? checked / total : 0}
+          busy
+        />}
       {!checking && problem && (
         <div className="problem">
           <p>
@@ -96,11 +100,11 @@ function Summary({ result, checking, checked, total, problem, picked, onTryAgain
   );
 }
 
-function Progress({ text, share }: { text: string; share: number }) {
+function Progress({ text, share, busy }: { text: string; share: number; busy?: boolean }) {
   return (
     <div className="progress">
       <p>{text}</p>
-      <div className="bar">
+      <div className={busy ? 'bar busy' : 'bar'}>
         <div style={{ transform: `scaleX(${share})` }} />
       </div>
     </div>
