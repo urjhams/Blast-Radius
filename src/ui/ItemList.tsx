@@ -29,6 +29,7 @@ export function ItemList({ result, checking, picked, filter, onAllItems, onDetai
     .map((sentence) => ({ sentence, items: items.filter((item) => reliesOn(item, sentence.id)) }))
     .filter((group) => group.items.length > 0);
   const unplaced = picked ? [] : items.filter((item) => item.evidence.length === 0);
+  const ruledOut = picked || filter ? [] : [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related');
   const twice = picked ? 0 : items.filter((item) => item.evidence.length > 1).length;
 
   const row = (item: Item, sentence: Sentence | null) => {
@@ -102,6 +103,30 @@ export function ItemList({ result, checking, picked, filter, onAllItems, onDetai
         </section>
       )}
       {items.length === 0 && <p>Nothing to show here.</p>}
+      {ruledOut.length > 0 && (
+        <section aria-label="Not related">
+          <h3>Marked as not related</h3>
+          <ul>
+            {ruledOut.map((item) => (
+              <li key={item.id}>
+                <Marker item={item} />
+                <p>
+                  <span className="title">{item.title}</span>
+                  <span className="where">{whereFrom(item, result.decision)}</span>
+                </p>
+                <p className="quote">{item.evidence[0] ? `“${item.evidence[0].quote}”` : ''}</p>
+                <div className="row-state">
+                  <div className="answers">
+                    <button type="button" className="button" onClick={() => onAnswer(item, 'undo')}>
+                      Bring it back
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }

@@ -141,7 +141,9 @@ function normalise(text: string) {
 
 /** The item's own wording of the quote, or null when the item does not say it. */
 export function findQuote(quote: string, itemText: string): string | null {
-  const wanted = normalise(quote).plain.trim().slice(0, QUOTE_LIMIT).trim();
+  // The same accent can be stored as one character or as two.
+  itemText = itemText.normalize('NFC');
+  const wanted = normalise(quote.normalize('NFC')).plain.trim().slice(0, QUOTE_LIMIT).trim();
   if (wanted.length < 12) return null;
   const { plain, positions } = normalise(itemText);
   const at = plain.indexOf(wanted);

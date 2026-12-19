@@ -120,11 +120,8 @@ async function searchByRemoteLink(visit: Visit, globalIds: string[]): Promise<st
  * Jira names a link to a Confluence page "appId=<id>&pageId=<id>". No API tells the app id,
  * so it is read once from a ticket that has such a link to this site, then remembered.
  */
-async function learnConfluenceAppId({ products }: Visit, ticketIds: string[], site: string): Promise<string | null> {
-  const links = await Promise.all(
-    ticketIds.slice(0, 5).map((id) => products.jira(route`/rest/api/3/issue/${id}/remotelink`).catch(ignore)),
-  );
-  for (const link of links.flat()) {
+async function learnConfluenceAppId({ products }: Visit, links: any[], site: string): Promise<string | null> {
+  for (const link of links) {
     const appId = link?.globalId?.match(/^appId=([\w-]+)&pageId=\d+$/)?.[1];
     if (appId && link.application?.type === 'com.atlassian.confluence' && link.object?.url?.startsWith(site + '/')) {
       await products.store.set(keys.confluenceAppId, appId);
@@ -134,18 +131,45 @@ async function learnConfluenceAppId({ products }: Visit, ticketIds: string[], si
   return null;
 }
 
+const readLinks = async ({ products }: Visit, ticketId: string): Promise<any[]> => (await products.jira(route`/rest/api/3/issue/${ticketId}/remotelink`)) ?? [];
+
+const confluenceLink = (appId: string, pageId: string) => 'appId=' + appId + '&pageId=' + pageId;
+
+/** Whether a link or a description holds the address of the page. */
+const namesPage = (value: unknown, pageId: string): boolean => new RegExp('(/pages/|pageId=)' + pageId + '(?!\\d)').test(JSON.stringify(value ?? ''));
+
+/**
+ * Jira finds a link only by its exact name, and its text search misses addresses.
+ * So each ticket that looks like nobody linked it is asked for its links before we say so.
+ */
+async function askForLinks(visit: Visit, page: Page, tickets: any[]): Promise<{ linkedIds: string[]; more: string[] }> {
+  const { pageId } = page.decision;
+  const linkedIds = tickets.filter(({ fields }) => namesPage(fields.description, pageId)).map(({ id }) => String(id));
+  const links: any[] = [];
+  const readAll = eachQuietly(tickets.map(({ id }) => String(id)), async (id) => {
+    const found = await readLinks(visit, id);
+    links.push(...found);
+    if (found.some((link) => namesPage(link, pageId))) linkedIds.push(id);
+  });
+  await within(Math.min(GRAPH_TIME, 21_000 - (Date.now() - visit.startedAt)), readAll).catch(ignore);
+  if (await visit.products.store.get(keys.confluenceAppId)) return { linkedIds, more: [] };
+  const learned = await learnConfluenceAppId(visit, links, page.site);
+  return { linkedIds, more: learned ? await searchByRemoteLink(visit, [confluenceLink(learned, pageId)]) : [] };
+}
+
 async function linkedTicketIds(visit: Visit, page: Page, keysInBody: string[]): Promise<string[]> {
   const { pageId } = page.decision;
-  const confluenceLink = (appId: string) => 'appId=' + appId + '&pageId=' + pageId;
   const known = await visit.products.store.get<string>(keys.confluenceAppId);
   const [inBody, mentions, remote] = await Promise.all([
     readTickets(visit, keysInBody).then((tickets) => tickets.map(({ id }) => String(id))),
     searchTicketIds(visit, mentionsPageJql(pageId)),
-    searchByRemoteLink(visit, [ownLinkId(pageId), ...(known ? [confluenceLink(known)] : [])]),
+    searchByRemoteLink(visit, [ownLinkId(pageId), ...(known ? [confluenceLink(known, pageId)] : [])]),
   ]);
   const ids = [...inBody, ...remote, ...mentions];
-  const learned = known ? null : await learnConfluenceAppId(visit, ids, page.site);
-  return learned ? [...ids, ...(await searchByRemoteLink(visit, [confluenceLink(learned)]))] : ids;
+  if (known) return ids;
+  const links = await Promise.all(ids.slice(0, 5).map((id) => readLinks(visit, id).catch(ignore)));
+  const learned = await learnConfluenceAppId(visit, links.flat(), page.site);
+  return learned ? [...ids, ...(await searchByRemoteLink(visit, [confluenceLink(learned, pageId)]))] : ids;
 }
 
 /** The graph is a bonus: a slow answer must not stop the check. */
@@ -244,7 +268,7 @@ const pageEntry = (linked: any, site: string, owner: string | undefined): Entry 
 const SCOUT_END = 18_000;
 
 /** Lets AI look at recent tickets that have neither a link nor a keyword, because people describe the same thing in other words. */
-async function scout(visit: Visit, sentences: string[], projects: string[], known: Set<string>): Promise<{ picked: any[]; scanned: number | null }> {
+async function scout(visit: Visit, pageId: string, sentences: string[], projects: string[], known: Set<string>): Promise<{ picked: any[]; scanned: number | null }> {
   const look = async () => {
     const ids = (await searchTicketIds(visit, recentJql(projects))).filter((id) => !known.has('jira:' + id));
     const tickets = await readTickets(visit, ids.slice(0, SCOUT_LIMIT));
@@ -252,7 +276,7 @@ async function scout(visit: Visit, sentences: string[], projects: string[], know
     const texts = tickets.map((issue) => ticketEntry(issue, '', 'found', false).text);
     const picks = readPicks(await visit.products.chat(buildScoutPrompt(sentences.map((text, i) => ({ id: LETTERS[i]!, text })), texts)), tickets.length);
     if (!picks) throw new Error('No usable answer');
-    return { picked: picks.map((i) => tickets[i]), scanned: tickets.length };
+    return { picked: tickets.filter(({ fields }, i) => picks.includes(i) || namesPage(fields.description, pageId)), scanned: tickets.length };
   };
   try {
     return await within(SCOUT_END - (Date.now() - visit.startedAt), look());
@@ -265,7 +289,7 @@ async function scout(visit: Visit, sentences: string[], projects: string[], know
 }
 
 /** What may rely on the decision: what people linked first, then what nobody linked. Text is loaded only for the items we keep. */
-export async function findItems(visit: Visit, page: Page, sentences: string[], answers: Answers): Promise<{ entries: Entry[]; found: number; scanned?: number | null }> {
+export async function findItems(visit: Visit, page: Page, sentences: string[], answers: Answers): Promise<{ entries: Entry[]; ruledOut: Item[]; found: number; scanned?: number | null }> {
   const links = pageLinks(page.storage, page.site);
   const words = keywords(sentences);
   const [ticketIds, pageIds, candidateIds] = await Promise.all([
@@ -277,35 +301,43 @@ export async function findItems(visit: Visit, page: Page, sentences: string[], a
   const linked = new Set([
     ...ticketIds.map((id) => 'jira:' + id),
     ...pageIds.map((id) => 'page:' + id),
-    // Jira's search can lag behind a link that was just added.
-    ...candidates.filter((id) => answers[id] === 'linked'),
   ]);
-  const unlinked = candidates.filter((id) => !linked.has(id) && answers[id] !== 'not_related');
+  const answeredAs = (answer: Item['answer']) => Object.keys(answers).filter((id) => answers[id] === answer);
+  // Jira's search can lag behind a link that was just added.
+  const unlinked = [...new Set([...answeredAs('linked'), ...candidates])].filter((id) => !linked.has(id) && answers[id] !== 'not_related');
   const all = [...linked, ...unlinked];
   const kept = all.slice(0, ITEM_LIMIT);
 
   const keptIds = (kind: Item['kind']) => kept.filter((id) => id.startsWith(kind + ':')).map((id) => id.slice(5));
-  const [tickets, pages] = await Promise.all([readTickets(visit, keptIds('jira')), readPages(visit, keptIds('page'))]);
+  const [tickets, pages, out] = await Promise.all([
+    readTickets(visit, keptIds('jira')),
+    readPages(visit, keptIds('page')),
+    readTickets(visit, answeredAs('not_related').map((id) => id.slice(5))),
+  ]);
   const { isSample } = page.decision;
   const projects = tickets.filter(({ id }) => linked.has('jira:' + id)).map(({ key }) => key.replace(/-\d+$/, ''));
   const known = new Set([...all, ...Object.keys(answers)]);
   const [owners, { picked, scanned }] = await Promise.all([
     (isSample ? samplePageOwners : graphPageOwners)(visit, pages.map(({ id }) => String(id))),
     // Without room for more items, looking for them would only cost money.
-    linked.size < ITEM_LIMIT ? scout(visit, sentences, [...new Set<string>(projects)].slice(0, 20), known) : { picked: [], scanned: undefined },
+    linked.size < ITEM_LIMIT ? scout(visit, page.decision.pageId, sentences, [...new Set<string>(projects)].slice(0, 20), known) : { picked: [], scanned: undefined },
   ]);
+  const asked = await askForLinks(visit, page, [...tickets.filter(({ id }) => !linked.has('jira:' + id)), ...picked]);
+  const read = new Set([...tickets, ...picked].map(({ id }) => String(id)));
+  const more = await readTickets(visit, asked.more.filter((id) => !read.has(id) && !linked.has('jira:' + id)));
+  for (const id of [...asked.linkedIds, ...asked.more]) linked.add('jira:' + id);
   const loaded = new Map(
     [
-      ...[...tickets, ...picked].map((issue) => ticketEntry(issue, page.site, linked.has('jira:' + issue.id) ? 'linked' : 'found', isSample)),
+      ...[...tickets, ...picked, ...more].map((issue) => ticketEntry(issue, page.site, linked.has('jira:' + issue.id) ? 'linked' : 'found', isSample)),
       ...pages.map((found) => pageEntry(found, page.site, owners[found.id])),
     ].map((entry) => [entry.item.id, entry]),
   );
   const load = (ids: string[]) => ids.flatMap((id) => loaded.get(id) ?? []);
-  const keptLinked = kept.filter((id) => linked.has(id));
-  const keptUnlinked = kept.filter((id) => !linked.has(id));
-  const before = load(kept).length;
-  // AI chose these by their meaning, so they go before the ones that only share a word.
-  const entries = [...load(keptLinked), ...load(picked.map(({ id }) => 'jira:' + id)), ...load(keptUnlinked)].slice(0, ITEM_LIMIT);
+  const ofTickets = (list: any[]) => list.map(({ id }) => 'jira:' + id);
+  // AI chose its picks by their meaning, so they go before the ones that only share a word.
+  const order = [...kept.filter((id) => linked.has(id)), ...ofTickets(more), ...ofTickets(picked), ...kept.filter((id) => !linked.has(id))];
+  const entries = load(order.sort((a, b) => Number(linked.has(b)) - Number(linked.has(a)))).slice(0, ITEM_LIMIT);
   // What this person cannot open does not count.
-  return { entries, found: all.length + picked.length - (kept.length - before), scanned };
+  const ruledOut = out.map((issue): Item => ({ ...ticketEntry(issue, page.site, 'found', isSample).item, answer: 'not_related' }));
+  return { entries, ruledOut, found: all.length + picked.length + more.length - (kept.length - load(kept).length), scanned };
 }

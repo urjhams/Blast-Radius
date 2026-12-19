@@ -328,23 +328,88 @@ test('the sample is created, opens with the saved answer, can be checked live, a
   expect((await get('home')).sample).toBeNull();
 });
 
-test('the log holds verdicts for the sample only, never for tickets of the site', async () => {
-  site.scout = ({ tickets }) => tickets.map(({ ticket }) => ticket);
+test('the log never holds text from a ticket, not even from the sample', async () => {
   await get('createSample', { projectId: '10', spaceId: '20' });
   const { decisions } = await get('home');
   const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-  try {
-    const { result } = await analyse(decisions[0]!.pageId);
-    expect(result.items.some(({ title }) => title === 'Alert on bloat')).toBe(true);
-    const lines = log.mock.calls.map((parts) => parts.join(' '));
-    expect(lines.filter((line) => line.startsWith('Sample verdict'))).toHaveLength(40);
-    expect(lines.join()).not.toContain('"Alert on bloat"');
-    log.mockClear();
-    await analyse();
-    expect(log.mock.calls.every(([first]) => first === 'Checked batch' || first === 'Looked for items')).toBe(true);
-  } finally {
-    log.mockRestore();
-  }
+  await analyse(decisions[0]!.pageId);
+  const lines = log.mock.calls.map((parts) => parts.join(' '));
+  log.mockRestore();
+  expect(lines.length).toBeGreaterThan(1);
+  for (const line of lines) expect(line).toMatch(/^(Checked batch \d+|Looked for items) \d+ ms (null|\{"found":\d+,"scanned":\d+\})$/);
+});
+
+test('a link made in Jira counts as linked, also when only AI found the ticket', async () => {
+  const address = SITE + '/wiki/spaces/ENG/pages/' + pageId;
+  const byText = site.addTicket('PAY-92', 'Slow payouts', 'See ' + address + '/x for why.');
+  const byLink = site.addTicket('PAY-93', 'Late balances', 'They wait for the next round.');
+  const other = site.addTicket('PAY-94', 'Late mails', 'They wait too.');
+  byLink.links.push({ globalId: '', object: { url: address } });
+  other.links.push({ globalId: '', object: { url: address + '9' } });
+  site.scout = ({ tickets }) => tickets.flatMap(({ ticket, text }) => (text.startsWith('Late') ? [ticket] : []));
+  const { items } = (await get('start', { pageId })).result;
+  expect(Object.fromEntries(items.map(({ key, source }) => [key, source]))).toMatchObject({ [byText.key]: 'linked', [byLink.key]: 'linked', [other.key]: 'found' });
+});
+
+test('one ticket AI finds teaches the app how this site names its links', async () => {
+  const { id } = site.addPage('ADR-020', '<h2>Decision</h2><p>We store all events in one Postgres table.</p>');
+  const globalId = 'appId=aaaa-bbbb&pageId=' + id;
+  const link = { globalId, application: { type: 'com.atlassian.confluence' }, object: { url: SITE + '/wiki/pages/viewpage.action?pageId=' + id } };
+  site.tickets.find(({ key }) => key === 'OPS-19')!.links.push(link);
+  site.tickets.find(({ key }) => key === 'WEB-1')!.links.push(link);
+  const { result } = await get('start', { pageId: id });
+  expect(result.items.filter(({ source }) => source === 'linked').map(({ key }) => key).sort()).toEqual(['OPS-19', 'WEB-1']);
+});
+
+test('a ticket that was just linked stays, also when Jira search is behind', async () => {
+  const slow = site.addTicket('PAY-95', 'Late balances', 'They wait for the next round.');
+  site.scout = ({ tickets }) => tickets.map(({ ticket }) => ticket);
+  await analyse();
+  await get('answer', { pageId, itemId: 'jira:' + slow.id, answer: 'link' });
+  const jira = products.jira;
+  products.jira = async (path, change) => (JSON.stringify(change?.body ?? '').includes('RemoteLinks') ? { issues: [] } : jira(path, change));
+  site.scout = () => [];
+  expect((await get('start', { pageId })).result.items.find(({ key }) => key === 'PAY-95')).toMatchObject({ source: 'linked' });
+});
+
+test('looking through recent tickets counts as a check, also when nothing is kept', async () => {
+  const { id } = site.addPage('ADR-021', '<h2>Decision</h2><p>We paint every office wall green.</p>');
+  expect(await get('start', { pageId: id })).toMatchObject({ batches: 0 });
+  expect([...site.stored].find(([key]) => key.startsWith('usage:'))?.[1]).toBe(1);
+});
+
+test('an item the model leaves out is asked about once more', async () => {
+  let asked = 0;
+  site.model = (content) => {
+    const answer = quoteEverything(content) as { items: unknown[] };
+    return asked++ ? answer : { items: answer.items.slice(0, 3) };
+  };
+  expect((await analyse()).result.items.every(({ state }) => state === 'checked')).toBe(true);
+  expect(asked).toBe(2);
+});
+
+test('a ticket marked as not related can be brought back after a later check', async () => {
+  const { result } = await analyse();
+  const itemId = result.items.find(({ source }) => source === 'found')!.id;
+  await get('answer', { pageId, itemId, answer: 'not_related' });
+  const later = (await analyse()).result;
+  expect(later.items.some(({ id }) => id === itemId)).toBe(false);
+  expect(later.ruledOut).toMatchObject([{ id: itemId, answer: 'not_related' }]);
+  await get('answer', { pageId, itemId, answer: 'undo' });
+  expect((await openPage()).saved!.ruledOut).toEqual([]);
+  expect((await analyse()).result.items.some(({ id }) => id === itemId)).toBe(true);
+});
+
+test('a posted comment is remembered for that sentence and version, for everyone', async () => {
+  const { result } = await analyse();
+  await analyse(pageId, 'colleague');
+  const itemId = result.items[0]!.id;
+  await get('post', { pageId, comments: [{ itemId, text: 'Hi', sentence: 'A' }] });
+  const comments = [{ itemId, sentence: 'A', url: expect.stringContaining('focusedCommentId') }];
+  expect((await openPage()).saved).toMatchObject({ comments });
+  expect((await openPage(pageId, 'colleague')).saved).toMatchObject({ comments });
+  site.pages.find(({ id }) => id === pageId)!.version = 2;
+  expect((await analyse()).result.comments).toEqual([]);
 });
 
 test('a sample that was interrupted goes on without making anything twice', async () => {
@@ -587,7 +652,7 @@ test('checking a batch again never makes it worse, also when two checks overlap'
     return answer;
   };
   const slow = get('check', { runId, batch: 0 });
-  await vi.waitFor(() => expect(site.prompts).toHaveLength(3));
+  await vi.waitFor(() => expect(site.prompts).toHaveLength(5));
   products.chat = chat;
   site.model = quoteEverything;
   await get('check', { runId, batch: 0 });

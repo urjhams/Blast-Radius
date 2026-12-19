@@ -17,13 +17,13 @@ A Forge app for Confluence and Jira, entered in Codegeist 2026, software teams t
 | Must | If time is left | Not doing |
 |---|---|---|
 | Button on a Confluence page | Persisted graph query for page to ticket links | Bitbucket and pull requests |
-| Find linked tickets and pages | Comments on Confluence pages | Running when a page is edited |
+| Find linked tickets and pages | | Running when a page is edited |
 | Find tickets nobody linked | Rovo agent that reads a saved result | Marketplace listing, MCP |
 | Judge each item, with quotes | Overview of every decision in a space | Guessing without a quote |
 | Map, zoom, list | | Finding unlinked pages |
 | What if this changes | | |
 | Link it, Not related, undo | | |
-| Review and post comments, one follow-up ticket | | |
+| Review and post comments on tickets and pages, one follow-up ticket | | |
 | Sample decision for judges | | |
 
 ## Rules that never bend
@@ -59,7 +59,8 @@ The screen drives the batches. That needs no queue and no polling, and results a
 3. **Linked pages.** Teamwork Graph `confluencePageLinkedConfluencePages`, plus `confluencePageOwners` for their owners. If the graph fails, read the links in the page body.
 4. **Candidates nobody linked.** Pick distinctive words from the sentences (names, code, capitals, numbers), search Jira text, keep open or recent tickets that are not already linked.
 5. **Recent tickets in other words.** Keywords miss a ticket that says the same thing differently. So AI also looks at the title and the first 240 characters of the 100 latest tickets, in the projects of the linked tickets, that have no link and no keyword. What it picks is then read in full and needs a quote like everything else. If this step fails, the check goes on and the screen says so.
-6. **Cap.** 60 items, linked first. If more exist, the screen says "Checked 60 of 84".
+6. **Asked before we say "never linked".** Jira finds a link only by its exact name, and its text search misses addresses. So each ticket that looks like nobody linked it is asked for its links, and its description is checked for the page address.
+7. **Cap.** 60 items, linked first. If more exist, the screen says "Checked 60 of 84".
 
 Why not one graph query for everything: new apps can no longer send their own query text to the Teamwork Graph. They can use Atlassian's ready-made queries, or queries registered from a signed-in browser. No ready-made query goes from a page to its tickets.
 
@@ -123,6 +124,8 @@ interface Result {
   found: number;                 // everything we found
   checked: number;               // after the cap
   scanned?: number | null;       // recent tickets AI looked through, null when that failed
+  ruledOut?: Item[];             // marked as not related before this check, not checked again
+  comments?: { itemId: string; sentence: string | null; url: string }[]; // already posted about this version
   savedAnswer: boolean;          // true for the sample's recorded answer
   generatedAt: string;
 }
@@ -137,7 +140,7 @@ interface Result {
 | `check` | `runId`, `batch` | checked items, topics for batch 0 |
 | `finish` | `runId` | saved Result |
 | `answer` | `pageId`, `itemId`, `link`, `not_related` or `undo` | the item |
-| `post` | `pageId`, comments `{itemId, text}[]`, optional follow-up | one result per comment |
+| `post` | `pageId`, comments `{itemId, text, sentence}[]`, optional follow-up | one result per comment |
 | `home` | none | decisions with the label, projects for the sample |
 | `createSample`, `removeSample` | `projectId`, `spaceId` | page address, counts |
 
@@ -150,6 +153,7 @@ Every call returns `{ ok: true, data }` or `{ ok: false, code, message }`. Codes
 | `run:{account}:{pageId}` | the last result, per person, because it holds titles that person may see |
 | `batch:{runId}:{n}` | one checked batch, so batches never overwrite each other |
 | `answers:{pageId}` | item ids marked linked or not related, shared, ids only |
+| `comments:{pageId}:{version}:{itemId}:{sentence}` | address of a posted comment, shared, so nobody is asked twice |
 | `sample` | ids the sample created, so removal deletes only those |
 | `usage:{date}` | count for the daily cap |
 
@@ -179,10 +183,10 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | BH-004 | Opened again on the same page version | The saved result shows at once with its date and "Check again" |
 | BH-005 | Something nobody linked was found | It is in the panel with its quote and two buttons, with no click needed |
 | BH-006 | Link it | Jira gets a link to the page, the item flies into the circle, Undo removes it |
-| BH-007 | Not related | It leaves and stays away next time. Undo brings it back |
+| BH-007 | Not related | It leaves and stays away next time. Undo brings it back, and later "Bring it back" at the end of the list |
 | BH-008 | A ball is picked | One camera move into that sentence. Escape or "see all" goes back |
 | BH-009 | What if this changes | Affected items light up, the plan fills in, nothing is saved |
-| BH-010 | Draft comments | Editable texts with checkboxes. Nothing posted until "Post 4 comments". Then a result per ticket with its link |
+| BH-010 | Draft comments | Editable texts with checkboxes. Nothing posted until "Post 4 comments". Then a result per item with its link. A comment about the same sentence is not offered again, also after the page is opened again |
 | BH-011 | Posting partly fails | The ones that worked are marked done. Only the failed ones can be retried |
 | BH-012 | Jira not connected, or no permission | Plain words on what is missing and who can fix it |
 | BH-013 | AI limit reached or AI down | Linked items still show, marked "Not checked yet", with Try again |

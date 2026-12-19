@@ -174,6 +174,18 @@ const scenarios = {
     check('focus after undo', await page.run(focused), 'link-it');
     await leave(page, 'answers');
 
+    const out = await visit(open, '?state=saved');
+    await out.click('.never-linked .answers button >> Not related');
+    await out.settle();
+    await out.click('.views button >> List');
+    await out.settle();
+    check('what was ruled out is at the end of the list', await out.run(text('section[aria-label="Not related"] h3')), 'Marked as not related');
+    check('ruled out, what it looks like', await out.run(AUDIT), CLEAN);
+    await out.click('section[aria-label="Not related"] button');
+    await out.settle();
+    check('and can be brought back', await out.run(`[${total('section[aria-label="Not related"]')}, ${text('#list-title')}]`), [0, '40 items']);
+    await leave(out, 'ruled out');
+
     const zoomed = await visit(open, '?items=120');
     await zoomed.click('#ball-A');
     await zoomed.settle();
@@ -218,27 +230,31 @@ const scenarios = {
     await page.settle();
 
     await page.click('#draft');
-    check('BH-010 review', await page.run(text('#review-title')), 'Review 8 comments');
+    check('BH-010 review', await page.run(text('#review-title')), 'Review 9 comments');
     check('focus moves to the review', await page.run(focused), 'review-title');
     await page.run(`(() => { const t = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'My own words'); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     check('BH-010 the text can be changed', await page.run("document.querySelector('textarea').value"), 'My own words');
     await page.click('.review li:nth-child(4) .choose');
-    check('BH-010 the button counts the chosen ones', await page.run(text('.review .primary')), 'Post 7 comments');
+    check('BH-010 the button counts the chosen ones', await page.run(text('.review .primary')), 'Post 8 comments');
     await page.click('.review li:nth-child(4) .choose');
     check('BH-010 nothing is posted yet', await page.run(total('.outcome')), 0);
     await page.click('.review .primary');
     await page.until("document.querySelector('.outcome')");
-    check('BH-011 half worked', await page.run(`[${text('#review-title')}, ${total('.outcome.failed')}, ${text('.review .primary')}]`), ['4 of 8 comments posted', 4, 'Post 4 comments']);
+    check('BH-011 half worked', await page.run(`[${text('#review-title')}, ${total('.outcome.failed')}, ${text('.review .primary')}]`), ['5 of 9 comments posted', 4, 'Post 4 comments']);
     await page.click('.review li:last-child .choose');
     check('the button says it creates a ticket', await page.run(text('.review .primary')), 'Post 4 comments and create 1 ticket');
     await page.click('.review .primary');
-    await page.until("document.querySelectorAll('.outcome a').length === 9");
-    check('BH-011 only the failed ones were left to post', await page.run(`[${text('#review-title')}, ${total('.review .primary')}]`), ['8 of 8 comments posted', 0]);
+    await page.until("document.querySelectorAll('.outcome a').length === 10");
+    check('BH-011 only the failed ones were left to post', await page.run(`[${text('#review-title')}, ${total('.review .primary')}]`), ['9 of 9 comments posted', 0]);
     await page.click('.review-foot button');
     await page.settle();
     check('back at the plan', await page.run(focused), 'draft');
     await page.click('#draft');
     check('nobody posts twice', await page.run(total('.review .primary')), 0);
+    await page.click('.review-foot button');
+    await page.click('.decision button >> What if all of it changes?');
+    await page.settle();
+    check('nor for the same sentence in the plan for all of it', await page.run(text('#draft')), 'Draft 20 comments');
     await leave(page, 'comments');
   },
 
@@ -315,7 +331,7 @@ const scenarios = {
     await page.until("document.querySelector('#draft')");
     check('posted comments are not drafted again', await page.run(text('#draft')), 'See the posted comments');
     await page.click('#draft');
-    check('leaving while posting does not offer the same posts again', await page.run(`[${total('.review .primary')}, ${total('.outcome a')}]`), [0, 9]);
+    check('leaving while posting does not offer the same posts again', await page.run(`[${total('.review .primary')}, ${total('.outcome a')}]`), [0, 10]);
     await leave(page, 'mishaps');
 
     const lost = await visit(open, '?state=postlost');
@@ -466,10 +482,10 @@ const scenarios = {
     check('Reduce Motion: no animation in the preview', await animations(), 0);
     check('tab reaches Draft', await tabTo("document.activeElement.id === 'draft'"));
     await page.key('Enter');
-    check('tab reaches Post', await tabTo("document.activeElement.textContent === 'Post 8 comments'"));
+    check('tab reaches Post', await tabTo("document.activeElement.textContent === 'Post 9 comments'"));
     await page.key('Enter');
-    await page.until("document.querySelectorAll('.outcome a').length === 8");
-    check('posted by keyboard', await page.run(text('#review-title')), '8 of 8 comments posted');
+    await page.until("document.querySelectorAll('.outcome a').length === 9");
+    check('posted by keyboard', await page.run(text('#review-title')), '9 of 9 comments posted');
     for (const expected of ['Changing this affects 9 items.', '40 items rely on this decision.']) {
       await page.key('Escape');
       check('Escape goes back one step', await page.run(text('.result h2')), expected);

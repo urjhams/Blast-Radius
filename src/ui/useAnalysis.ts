@@ -25,6 +25,7 @@ const isLimit = (code: ErrorCode) => code === 'ai_limit' || code === 'daily_cap'
 const withAnswer = (result: Result, itemId: string, answer: Item['answer']): Result => ({
   ...result,
   items: result.items.map((item) => (item.id === itemId ? { ...item, answer } : item)),
+  ruledOut: result.ruledOut?.map((item) => (item.id === itemId ? { ...item, answer } : item)),
 });
 
 /** Opens the page, drives the AI batches and keeps the answers. */
@@ -69,13 +70,21 @@ export function useAnalysis() {
     const queue = [...batches];
     const failed: number[] = [];
     let problem = null as Problem | null;
+    let answered = false;
 
     async function work() {
       for (let batch = queue.shift(); batch !== undefined; batch = queue.shift()) {
         let reply = await calls.check({ runId, batch });
         if (!reply.ok && !isLimit(reply.code)) reply = await calls.check({ runId, batch });
-        if (reply.ok) addChecked(reply.data);
-        else {
+        if (reply.ok) {
+          answered = true;
+          addChecked(reply.data);
+          // AI left some items out, even when asked twice.
+          if (reply.data.items.some((item) => item.state !== 'checked')) {
+            problem = { code: 'ai_failed', message: '' };
+            failed.push(batch);
+          }
+        } else {
           problem = reply;
           failed.push(batch);
           if (isLimit(reply.code)) failed.push(...queue.splice(0));
@@ -85,7 +94,7 @@ export function useAnalysis() {
     await Promise.all(Array.from({ length: AT_ONCE }, work));
 
     // Nothing new to save. An earlier result is worth more than a page of unchecked items.
-    if (problem && failed.length === batches.length) {
+    if (problem && !answered) {
       // 'bad_input' means the run is gone, so Try again has to start a new one.
       run.current = earlier || problem.code === 'bad_input' ? null : { id: runId, failed };
       return change(earlier ? { step: 'done', problem, result: earlier } : { step: 'done', problem });
@@ -105,10 +114,12 @@ export function useAnalysis() {
     const byId = new Map(items.map((item) => [item.id, item]));
     setState((old) => {
       if (!old.result) return old;
+      const unchecked = new Set(old.result.items.filter((item) => item.state !== 'checked').map((item) => item.id));
+      const done = [...items.filter((item) => item.state === 'checked').map((item) => item.id), ...dropped].filter((id) => unchecked.has(id));
       const droppedKeys = old.result.items.filter((item) => dropped.includes(item.id) && item.source === 'linked').map((item) => item.key);
       return {
         ...old,
-        checked: old.checked + items.length + dropped.length,
+        checked: old.checked + done.length,
         result: {
           ...old.result,
           notAffected: old.result.notAffected + droppedKeys.length,

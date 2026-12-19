@@ -4,7 +4,7 @@ import type { Item, Letter } from '../shared/types';
 import { CommentReview } from './CommentReview';
 import { DecisionColumn } from './DecisionColumn';
 import { ItemList } from './ItemList';
-import { byUrgency, count, isAffected, isNeverLinked, isShown, isUnsure, needsReview, notAffectedText, reliesOn } from './items';
+import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, isUnsure, needsReview, notAffectedText, reliesOn } from './items';
 import { Brand } from './marks';
 import { ResultColumn, affectedBy } from './ResultColumn';
 import { Stage, type Change, type Filter } from './Stage';
@@ -120,8 +120,9 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   async function answer(item: Item, next: Answer, thenOpen: string | null = null) {
     if (next === 'undo') {
       setOpenId(item.id);
-      focusNext.current = () => document.getElementById('link-it') ?? document.querySelector<HTMLElement>('[data-link-it]');
-      setNote({ text: `${item.key} is back.` });
+      focusNext.current = () =>
+        document.getElementById('link-it') ?? document.querySelector<HTMLElement>('[data-link-it]') ?? document.getElementById('list-title');
+      setNote({ text: item.state === 'checked' ? `${item.key} is back.` : `${item.key} will be in the next check.` });
     } else {
       if (isDoublePress()) return;
       const inList = [...document.querySelectorAll('[data-link-it]')];
@@ -174,7 +175,13 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   }
 
   const letter = changing === 'all' ? null : changing;
-  const postedKey = (itemId: string) => `${changing} ${itemId}`;
+  /** A comment is about one sentence, so the same item can still get one about another sentence. */
+  const about = (item: Item) => evidenceFor(item, letter)?.sentence ?? null;
+  const postedKey = (item: Item) => `${item.id} ${about(item)}`;
+  const postedFor = (item: Item): PostOutcome | undefined => {
+    const before = result?.comments?.find((comment) => comment.itemId === item.id && comment.sentence === about(item));
+    return posted[postedKey(item)] ?? (before && { itemId: item.id, ok: true, url: before.url });
+  };
 
   const stage = !result ? (
     step === 'stopped' && problem ? (
@@ -198,14 +205,14 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       decision={decision}
       sentences={result.sentences}
       letter={letter}
-      items={byUrgency(affectedBy(result, changing)).filter((item) => item.kind === 'jira')}
-      posted={Object.fromEntries(shown.flatMap((item) => (posted[postedKey(item.id)] ? [[item.id, posted[postedKey(item.id)]!]] : [])))}
+      items={byUrgency(affectedBy(result, changing))}
+      posted={Object.fromEntries(shown.flatMap((item) => (postedFor(item) ? [[item.id, postedFor(item)!]] : [])))}
       ticketOutcome={tickets[String(changing)] ?? null}
       posting={posting}
       onPosting={setPosting}
       onPosted={({ outcomes, followUp }) => {
         if (followUp) setTickets((old) => ({ ...old, [String(changing)]: followUp }));
-        setPosted((old) => ({ ...old, ...Object.fromEntries(outcomes.map((outcome) => [postedKey(outcome.itemId), outcome])) }));
+        setPosted((old) => ({ ...old, ...Object.fromEntries(outcomes.map((outcome) => [postedKey(result.items.find(({ id }) => id === outcome.itemId)!), outcome])) }));
         document.getElementById('review-title')?.focus();
       }}
       onClose={closeReview}
@@ -259,7 +266,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       detail={detail}
       note={note}
       reviewing={reviewing}
-      isPosted={(item) => posted[postedKey(item.id)]?.ok === true}
+      isPosted={(item) => postedFor(item)?.ok === true}
       onAnswer={answer}
       onDetail={showDetail}
       onDraft={() => {

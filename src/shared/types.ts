@@ -60,6 +60,10 @@ export interface Result {
   checked: number;
   /** Recent tickets without a link or keyword that AI looked at. Null when that failed, so the screen can say so. */
   scanned?: number | null;
+  /** Tickets someone marked as not related before this check. They were not checked, and can be brought back. */
+  ruledOut?: Item[];
+  /** Comments already posted about this version of the page, by anyone. */
+  comments?: { itemId: string; sentence: Letter | null; url: string }[];
   /** True for the sample decision's recorded AI answer. */
   savedAnswer: boolean;
   generatedAt: string;

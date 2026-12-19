@@ -1,4 +1,4 @@
-import type { Decision, Item, Result, Sentence } from './types';
+import type { Decision, Item, Letter, Result, Sentence } from './types';
 
 export type ErrorCode =
   | 'no_jira'
@@ -19,6 +19,8 @@ export interface Place {
 export interface CommentDraft {
   itemId: string;
   text: string;
+  /** The sentence the comment is about. */
+  sentence?: Letter;
 }
 export interface PostOutcome {
   itemId: string;

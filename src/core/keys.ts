@@ -11,6 +11,8 @@ export const keys = {
   /** One key per item, so two quick answers never overwrite each other. */
   answers: (pageId: string) => 'answers:' + pageId + ':',
   answer: (pageId: string, itemId: string) => 'answers:' + pageId + ':' + itemId,
+  /** Comments posted about this version of the page, so nobody is asked twice. */
+  comments: (pageId: string, version: number) => 'comments:' + pageId + ':' + version + ':',
   sample: 'sample',
   /** Held while one call creates or removes the sample. */
   sampleLock: 'sample-lock',

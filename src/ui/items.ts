@@ -52,10 +52,11 @@ export function ownersText(items: Item[], byName: boolean) {
 export function commentText(decision: Decision, sentences: Sentence[], letter: Letter | null, item: Item) {
   const evidence = evidenceFor(item, letter);
   const sentence = sentences.find((s) => s.id === evidence?.sentence);
+  const kind = item.kind === 'jira' ? 'ticket' : 'page';
   return [
-    `Hello, we may change a decision this ticket relies on: ${decision.title}.`,
+    `Hello, we may change a decision this ${kind} relies on: ${decision.title}.`,
     sentence && `The decision says: “${sentence.text}”`,
-    evidence && `This ticket says: “${evidence.quote}”`,
+    evidence && `This ${kind} says: “${evidence.quote}”`,
     item.reason,
     'Could you tell us here what would break if we change it? Thank you.',
     decision.url,

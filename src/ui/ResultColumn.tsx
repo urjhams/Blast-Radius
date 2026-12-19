@@ -123,9 +123,7 @@ function Plan({ decision, result, changing, reviewing, isPosted, onDetail, onDra
   const letter = changing === 'all' ? null : changing;
   const affected = byUrgency(affectedBy(result, changing));
   const neverLinked = affected.filter(isNeverLinked).length;
-  const tickets = affected.filter((item) => item.kind === 'jira').length;
-  const toDraft = affected.filter((item) => item.kind === 'jira' && !isPosted(item)).length;
-  const pages = affected.length - tickets;
+  const toDraft = affected.filter((item) => !isPosted(item)).length;
   return (
     <div className="plan">
       <h2>
@@ -137,12 +135,11 @@ function Plan({ decision, result, changing, reviewing, isPosted, onDetail, onDra
         {neverLinked > 0 && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
         {ownersText(affected, true)} This is a preview. Nothing is saved.
       </p>
-      {tickets > 0 && !reviewing && (
+      {affected.length > 0 && !reviewing && (
         <button type="button" id="draft" className="button primary" onClick={onDraft}>
           {toDraft > 0 ? `Draft ${count(toDraft, 'comment')}` : 'See the posted comments'}
         </button>
       )}
-      {pages > 0 && <p className="where">{count(pages, 'page')} in this plan. Comments go to Jira tickets only.</p>}
       <ul>
         {affected.slice(0, PLAN_ROWS).map((item) => (
           <li key={item.id}>

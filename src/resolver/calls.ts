@@ -36,7 +36,17 @@ async function readResult(visit: Visit, pageId: string): Promise<Result | null> 
     result = await savedSampleAnswer(visit, pageId);
     if (result) await store.set(key, result);
   }
-  return result && { ...result, items: withAnswers(result.items, await readAnswers(visit, pageId)) };
+  if (!result) return null;
+  const answers = await readAnswers(visit, pageId);
+  const ruledOut = (result.ruledOut ?? []).filter(({ id }) => answers[id] === 'not_related');
+  return withComments(visit, { ...result, items: withAnswers(result.items, answers), ruledOut });
+}
+
+/** Only for items on this person's screen: they may not know about the others. */
+async function withComments({ products }: Visit, result: Result): Promise<Result> {
+  const { pageId, version } = result.decision;
+  const posted = await products.store.list<NonNullable<Result['comments']>[number]>(keys.comments(pageId, version));
+  return { ...result, comments: posted.map(({ value }) => value).filter(({ itemId }) => result.items.some(({ id }) => id === itemId)) };
 }
 
 const readBatches = ({ products }: Visit, run: Run) =>
@@ -50,29 +60,14 @@ async function readRun({ products, account }: Visit, runId: unknown): Promise<Ru
 }
 
 /** The items this person has on the screen: the saved result, and what the open run has checked so far. */
-async function readShown(visit: Visit, pageId: string): Promise<{ decision: Decision; items: Item[] }> {
+async function readShown(visit: Visit, pageId: string): Promise<{ decision: Decision; items: Item[]; ruledOut: Item[] }> {
   const [saved, run] = await Promise.all([readResult(visit, pageId), visit.products.store.get<Run>(keys.current(visit.account, pageId))]);
   const decision = saved?.decision ?? run?.decision;
   if (!decision) throw badInput();
   const open = run ? joinResult(run, await readBatches(visit, run), await readAnswers(visit, pageId), false).items : [];
   const items = new Map((saved?.items ?? []).map((item) => [item.id, item]));
   for (const item of open) if (item.state === 'checked' || !items.has(item.id)) items.set(item.id, item);
-  return { decision, items: [...items.values()] };
-}
-
-/** Numbers for every check. The verdicts only for the app's own sample items: their text is invented, other tickets are private. */
-async function logCheck(visit: Visit, run: Run, n: number, answer: unknown, batch: Batch) {
-  console.log('Checked batch', n, Date.now() - visit.startedAt, 'ms', JSON.stringify((answer as { usage?: unknown } | null)?.usage ?? null));
-  if (!run.decision.isSample) return;
-  const sample = await readSample(visit);
-  const own = new Set([...Object.values(sample?.tickets ?? {}).map(({ id }) => 'jira:' + id), ...Object.values(sample?.pages ?? {}).map(({ id }) => 'page:' + id)]);
-  const title = (id: string) => run.items.find((item) => item.id === id)!.title;
-  for (const item of batch.items.filter(({ id }) => own.has(id))) {
-    const { source, state, impact, confidence, evidence, reason } = item;
-    console.log('Sample verdict', JSON.stringify({ title: item.title, source, state, impact, confidence, evidence, reason }));
-  }
-  for (const id of batch.dropped.filter((id) => own.has(id))) console.log('Sample verdict', JSON.stringify({ title: title(id), dropped: true }));
-  if (n === 0) console.log('Sample topics', JSON.stringify(batch.topics));
+  return { decision, items: [...items.values()], ruledOut: [...(saved?.ruledOut ?? []), ...(run?.ruledOut ?? [])] };
 }
 
 const usageKey = () => keys.usage(new Date().toISOString().slice(0, 10));
@@ -106,7 +101,7 @@ async function start(visit: Visit, input: Input): Promise<Data<'start'>> {
   if (used >= ANALYSES_PER_DAY) {
     throw new Problem('daily_cap', 'This site has used its ' + ANALYSES_PER_DAY + ' checks for today. Try again tomorrow.');
   }
-  const { entries, found, scanned } = await findItems(visit, page, texts, answers);
+  const { entries, ruledOut, found, scanned } = await findItems(visit, page, texts, answers);
   const kept = entries.slice(0, ITEM_LIMIT);
   const run: Run = {
     id: pageId + '-' + crypto.randomUUID(),
@@ -115,6 +110,7 @@ async function start(visit: Visit, input: Input): Promise<Data<'start'>> {
     items: kept.map(({ item }) => item),
     found,
     scanned,
+    ruledOut,
   };
   console.log('Looked for items', Date.now() - visit.startedAt, 'ms', JSON.stringify({ found, scanned }));
   const batches = batchesOf(kept);
@@ -122,7 +118,8 @@ async function start(visit: Visit, input: Input): Promise<Data<'start'>> {
     store.set(keys.current(visit.account, pageId), run, KEPT_DAYS),
     ...batches.map((batch, n) => store.set(keys.texts(run.id, n), batch.map(({ text }) => text), KEPT_DAYS)),
     // ponytail: two starts at the same moment count as one. Move to a transaction if the cap must be exact.
-    ...(batches.length ? [store.set(usageKey(), used + 1, 2)] : []),
+    // Looking through recent tickets costs money too, also when nothing comes of it.
+    ...(batches.length || scanned || scanned === null ? [store.set(usageKey(), used + 1, 2)] : []),
   ]);
   return { runId: run.id, batches: batches.length, result: joinResult(run, [], answers, false) };
 }
@@ -162,6 +159,7 @@ async function check(visit: Visit, input: Input): Promise<Data<'check'>> {
 
   const letters = run.sentences.map(({ id }) => id);
   const prompt = buildPrompt(run.sentences, texts, n === 0);
+  let latest: Batch | undefined;
   for (let attempt = 1; attempt <= 2; attempt++) {
     // A second try needs enough time to finish.
     if (attempt === 2 && Date.now() - visit.startedAt > 11_000) break;
@@ -174,10 +172,15 @@ async function check(visit: Visit, input: Input): Promise<Data<'check'>> {
     const stored = await store.get<Batch>(keys.batch(run.id, n));
     const batch = stored ? mergeBatches(items, stored, judged) : judged;
     await store.set(keys.batch(run.id, n), batch, KEPT_DAYS);
-    if (batch.items.every((item) => item.state === 'checked')) await store.delete(keys.texts(run.id, n));
-    await logCheck(visit, run, n, raw, batch).catch(ignore);
-    return reply(batch);
+    console.log('Checked batch', n, Date.now() - visit.startedAt, 'ms', JSON.stringify((raw as { usage?: unknown } | null)?.usage ?? null));
+    if (batch.items.every((item) => item.state === 'checked')) {
+      await store.delete(keys.texts(run.id, n));
+      return reply(batch);
+    }
+    // The model left an item out, so it is asked once more.
+    latest = batch;
   }
+  if (latest) return reply(latest);
   throw new Problem('ai_failed', 'The AI did not answer. Try again.');
 }
 
@@ -192,7 +195,7 @@ async function finish(visit: Visit, input: Input): Promise<Data<'finish'>> {
   if (isComplete || (batches.some(Boolean) && earlier?.decision.version !== run.decision.version)) {
     await visit.products.store.set(keys.result(visit.account, pageId), result);
   }
-  return result;
+  return withComments(visit, result);
 }
 
 async function answer(visit: Visit, input: Input): Promise<Data<'answer'>> {
@@ -200,14 +203,15 @@ async function answer(visit: Visit, input: Input): Promise<Data<'answer'>> {
   const pageId = readId(input.pageId);
   const wanted = input.answer;
   if (wanted !== 'link' && wanted !== 'not_related' && wanted !== 'undo') throw badInput();
-  const { decision, items } = await readShown(visit, pageId);
-  const item = items.find(({ id }) => id === input.itemId);
+  const { decision, items, ruledOut } = await readShown(visit, pageId);
+  const item = [...items, ...ruledOut].find(({ id }) => id === input.itemId);
   if (!item) throw badInput();
   const key = keys.answer(pageId, item.id);
   // item.answer comes from a query that can be out of date. This read cannot.
-  const isLinkedByUs = (await store.get<Item['answer']>(key)) === 'linked';
+  const given = await store.get<Item['answer']>(key);
+  const isLinkedByUs = given === 'linked';
   const canAnswer = item.source === 'found' && item.state === 'checked';
-  if (!canAnswer && !(wanted === 'undo' && isLinkedByUs)) throw badInput();
+  if (!canAnswer && !(wanted === 'undo' && given)) throw badInput();
 
   const ticketId = item.id.replace('jira:', '');
   if (wanted === 'link') {
@@ -279,7 +283,8 @@ async function post(visit: Visit, input: Input): Promise<Data<'post'>> {
   const drafts = input.comments.map((draft: Input | null) => {
     const item = items.find(({ id }) => id === draft?.itemId);
     if (!item) throw badInput();
-    return { item, text: readText(draft?.text, COMMENT_LIMIT, 'The comment for ' + item.key) };
+    const sentence = LETTERS.find((letter) => letter === draft?.sentence) ?? null;
+    return { item, sentence, text: readText(draft?.text, COMMENT_LIMIT, 'The comment for ' + item.key) };
   });
   if (new Set(drafts.map(({ item }) => item.id)).size !== drafts.length) throw badInput();
   const followUp = input.followUp as Input | undefined;
@@ -288,8 +293,12 @@ async function post(visit: Visit, input: Input): Promise<Data<'post'>> {
   if (!drafts.length && !followUp) throw badInput();
 
   const outcomes = new Map<string, PostOutcome>();
-  await eachOf(visit, drafts, async ({ item, text: comment }) => {
-    outcomes.set(item.id, await postComment(visit, item, comment));
+  await eachOf(visit, drafts, async ({ item, sentence, text: comment }) => {
+    const outcome = await postComment(visit, item, comment);
+    outcomes.set(item.id, outcome);
+    // The comment is there, whatever happens to this note about it.
+    const note = { itemId: item.id, sentence, url: outcome.url };
+    if (outcome.ok) await visit.products.store.set(keys.comments(pageId, decision.version) + item.id + ':' + sentence, note).catch(ignore);
   });
   const near = [...drafts.map(({ item }) => item), ...items].find((item) => item.kind === 'jira');
   const late = { ok: false, message: 'There was no time left for this one. Try again.' };

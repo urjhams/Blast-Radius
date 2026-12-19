@@ -8,6 +8,7 @@ const row = { item: 1, impact: 'affected', confidence: 'high', evidence: [{ sent
 test('a quote is found across spaces, quote marks and dashes, and comes back in the original wording', () => {
   const text = 'Title\nPage on‑call when  the “events” table\npasses 400 GB.';
   expect(findQuote('Page on-call when the "events" table passes 400 GB.', text)).toBe('Page on‑call when  the “events” table\npasses 400 GB.');
+  expect(findQuote('gửi quá chậm mỗi sáng'.normalize('NFC'), 'Thư gửi quá chậm mỗi sáng'.normalize('NFD'))).toBe('gửi quá chậm mỗi sáng'.normalize('NFC'));
   expect(findQuote('events table passes', text)).toBeNull();
   expect(findQuote('passes 400', text)).toBeNull();
   expect(findQuote('            ', text)).toBeNull();

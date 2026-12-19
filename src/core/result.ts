@@ -13,6 +13,7 @@ export interface Run {
   items: Item[];
   found: number;
   scanned?: number | null;
+  ruledOut?: Item[];
 }
 export interface Batch {
   items: Item[];
@@ -91,6 +92,7 @@ export function joinResult(run: Run, batches: (Batch | undefined)[], answers: An
     found: run.found,
     checked: run.items.length,
     scanned: run.scanned,
+    ruledOut: (run.ruledOut ?? []).filter(({ id }) => answers[id] === 'not_related'),
     savedAnswer: false,
     generatedAt: new Date().toISOString(),
   };

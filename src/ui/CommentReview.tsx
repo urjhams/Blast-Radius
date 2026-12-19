@@ -3,7 +3,7 @@ import type { PostOutcome } from '../shared/api';
 import type { TicketOutcome } from './DecisionScreen';
 import type { Decision, Item, Letter, Sentence } from '../shared/types';
 import { calls } from './calls';
-import { commentText, count, whereFrom } from './items';
+import { commentText, count, evidenceFor, whereFrom } from './items';
 import { Link, Marker } from './marks';
 import type { Problem } from './useAnalysis';
 import { PROBLEMS } from './words';
@@ -14,7 +14,7 @@ interface Props {
   /** The sentence that would change, null when all of them do. */
   letter: Letter | null;
   items: Item[];
-  /** What was posted before in this visit, so nobody posts twice. */
+  /** What was posted before, by anyone, so nobody is asked twice. */
   posted: Record<string, PostOutcome>;
   ticketOutcome: TicketOutcome | null;
   posting: boolean;
@@ -30,7 +30,7 @@ export function CommentReview({ decision, sentences, letter, items, posted, tick
   const [ticket, setTicket] = useState({
     chosen: false,
     title: `Follow up on the change to ${decision.title}`,
-    text: `We may change this decision: ${decision.title}. These tickets rely on it: ${items.map((item) => item.key).join(', ')}.\n${decision.url}`,
+    text: `We may change this decision: ${decision.title}. This work relies on it: ${items.map((item) => (item.kind === 'jira' ? item.key : item.title)).join(', ')}.\n${decision.url}`,
   });
   const [problem, setProblem] = useState<Problem | null>(null);
 
@@ -49,7 +49,7 @@ export function CommentReview({ decision, sentences, letter, items, posted, tick
     setProblem(null);
     const reply = await calls.post({
       pageId: decision.pageId,
-      comments: toPost.map(({ item, text }) => ({ itemId: item.id, text: text.trim() })),
+      comments: toPost.map(({ item, text }) => ({ itemId: item.id, text: text.trim(), sentence: evidenceFor(item, letter)?.sentence })),
       followUp: withTicket ? { title: ticket.title.trim(), text: ticket.text.trim() } : undefined,
     });
     onPosting(false);
@@ -62,7 +62,7 @@ export function CommentReview({ decision, sentences, letter, items, posted, tick
       <h2 id="review-title" tabIndex={-1}>
         {postedCount === 0 ? `Review ${count(drafts.length, 'comment')}` : `${postedCount} of ${count(drafts.length, 'comment')} posted`}
       </h2>
-      <p className="second">Each one is posted to Jira as you. Nothing is posted until you press the button.</p>
+      <p className="second">Each one is posted in Jira or Confluence as you. Nothing is posted until you press the button.</p>
       <ul>
         {drafts.map(({ item, text, chosen }) => {
           const outcome = posted[item.id];
@@ -155,7 +155,7 @@ export function CommentReview({ decision, sentences, letter, items, posted, tick
             ? 'Posting'
             : problem
               ? problem.code === 'unknown'
-                ? 'We got no answer. Some comments may be posted already. Look at the tickets before you try again.'
+                ? 'We got no answer. Some comments may be posted already. Look at the items before you try again.'
                 : `${PROBLEMS[problem.code].title} Nothing was posted. ${PROBLEMS[problem.code].next}`
               : failedCount > 0
                 ? `${count(failedCount, 'comment')} not posted. The rest are done.`
