@@ -5,7 +5,7 @@ import { textToAdf } from '../core/text';
 import { SAMPLE_ITEMS, SAMPLE_LABEL, SAMPLE_RESULT, SAMPLE_SENTENCES } from '../shared/sample';
 import type { Item, Letter, Result } from '../shared/types';
 import { ownLinkId, OWNER_PROPERTY, readPages, readTickets, searchTicketIds } from './find';
-import { eachOf, ignore, isRefused, Problem, statusOf, timeIsUp, type Visit } from './shared';
+import { eachOf, ignore, isRefused, Problem, statusOf, type Visit } from './shared';
 
 /**
  * What the app created, saved after every step. When a call runs out of time, the next
@@ -48,9 +48,9 @@ const sampleTitle = (title: string): string => title + ' (sample)';
 export const readSample = ({ products }: Visit) => products.store.get<Sample>(keys.sample);
 const save = ({ products }: Visit, sample: Sample) => products.store.set(keys.sample, sample);
 
-function stopWhenTimeIsUp(visit: Visit) {
-  if (timeIsUp(visit)) throw new Problem('unknown', 'The sample is not finished yet. Press Create sample decision again to go on.');
-}
+/** Forge stops a call after 25 seconds and one step can take more than half of that, so a later step gets its own call. */
+const NEXT_STEP_BEFORE = 8_000;
+const TICKETS_AT_ONCE = 11;
 
 /** One call at a time, so two clicks never make the sample twice. */
 async function alone<T>({ products: { store } }: Visit, work: () => Promise<T>): Promise<T> {
@@ -95,7 +95,7 @@ async function createTickets(visit: Visit, sample: Sample) {
   const type = usable.find((candidate: any) => candidate.name === 'Task') ?? usable[0];
   if (!type) throw refused;
 
-  const issueUpdates = missing.map((i) => {
+  const issueUpdate = (i: number) => {
     const item = SAMPLE_ITEMS[i]!;
     return {
       fields: {
@@ -107,20 +107,24 @@ async function createTickets(visit: Visit, sample: Sample) {
       },
       properties: [{ key: OWNER_PROPERTY, value: { name: item.owner } }],
     };
-  });
-  let created;
+  };
+  const groups = Array.from({ length: Math.ceil(missing.length / TICKETS_AT_ONCE) }, (_, n) => missing.slice(n * TICKETS_AT_ONCE, (n + 1) * TICKETS_AT_ONCE));
   try {
-    created = await products.jira(route`/rest/api/3/issue/bulk`, { method: 'POST', body: { issueUpdates } });
+    await eachOf(visit, groups, async (group) => {
+      const body = { issueUpdates: group.map(issueUpdate) };
+      const created = await products.jira(route`/rest/api/3/issue/bulk`, { method: 'POST', body });
+      const failed = new Set((created.errors ?? []).map((error: any) => error.failedElementNumber));
+      group.filter((_, n) => !failed.has(n)).forEach((i, n) => {
+        const { id, key } = created.issues[n];
+        sample.tickets[i] = { id, key };
+      });
+      if (failed.size) throw refused;
+    });
   } catch (error) {
     throw statusOf(error) === 400 ? refused : error;
+  } finally {
+    await save(visit, sample);
   }
-  const failed = new Set((created.errors ?? []).map((error: any) => error.failedElementNumber));
-  missing.filter((_, n) => !failed.has(n)).forEach((i, n) => {
-    const { id, key } = created.issues[n];
-    sample.tickets[i] = { id, key };
-  });
-  await save(visit, sample);
-  if (failed.size) throw refused;
 }
 
 async function createPage({ products }: Visit, sample: Sample, title: string, storage: string) {
@@ -167,7 +171,8 @@ async function createDecisionPage(visit: Visit, sample: Sample) {
       return '<li><p><a href="' + href + '">' + escapeHtml(SAMPLE_ITEMS[i]!.title) + '</a></p></li>';
     });
     const storage =
-      '<h2>Context</h2>' + paragraph('Sample data, made by Blast Radius. Every name and ticket is invented.') +
+      '<h2>Context</h2>' + paragraph('Press Blast Radius in the small row under the title to see what relies on this decision.') +
+      paragraph('Sample data, made by Blast Radius. Every name and ticket is invented.') +
       '<h2>Decision</h2>' + paragraph(SAMPLE_SENTENCES.map(({ text }) => text).join(' ')) +
       '<h2>Related pages</h2><ul>' + links.join('') + '</ul>';
     sample.page = await createPage(visit, sample, 'ADR-012: ' + SAMPLE_RESULT.decision.title, storage);
@@ -218,8 +223,12 @@ export const createSample = (visit: Visit, projectId: string, spaceId: string) =
     if (!Object.keys(sample.pages).length && !sample.page) sample.spaceId = spaceId;
     await save(visit, sample);
     for (const step of [createTickets, createPages, createDecisionPage, linkTickets]) {
+      const started = Date.now();
       await step(visit, sample);
-      stopWhenTimeIsUp(visit);
+      console.log('Sample step', step.name, Date.now() - started, 'ms');
+      if (Date.now() - visit.startedAt > NEXT_STEP_BEFORE) {
+        return { url: '', items: Object.keys(sample.tickets).length + Object.keys(sample.pages).length, unfinished: true };
+      }
     }
     sample.done = true;
     await save(visit, sample);

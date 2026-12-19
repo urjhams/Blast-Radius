@@ -137,6 +137,11 @@ export function createFakeCalls(params: URLSearchParams): Calls {
     },
     async createSample() {
       await wait(1200);
+      // The first call runs out of time, as on a slow site.
+      if (state === 'home' && !sampleUnfinished) {
+        sampleUnfinished = true;
+        return ok({ url: '', items: 33, unfinished: true });
+      }
       sample = { url: full.decision.url, items: full.items.length };
       sampleUnfinished = false;
       return ok(sample);

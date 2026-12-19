@@ -2,6 +2,7 @@ modules:
   confluence:contentBylineItem:
     - key: blast-radius-page
       title: Blast Radius
+      icon: resource:ui;icon.svg
       tooltip: See what relies on this decision
       resource: ui
       resolver:
@@ -11,6 +12,7 @@ modules:
   confluence:globalPage:
     - key: blast-radius-home
       title: Blast Radius
+      icon: resource:ui;icon.svg
       route: home
       resource: ui
       resolver:

@@ -13,17 +13,20 @@ export function Home() {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState('');
+  const [progress, setProgress] = useState('');
 
   /** Runs one call, then reads the home page again. */
   async function run<T>(call: () => Promise<Reply<T>>, done: (data: T) => string) {
     if (busy) return;
     setBusy(true);
     setProblem(null);
+    setMessage('');
     const reply = await call();
     if (reply.ok) setMessage(done(reply.data));
     else setProblem(reply.code);
     await load();
     setBusy(false);
+    setProgress('');
     setConfirming(false);
   }
 
@@ -38,7 +41,21 @@ export function Home() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const input = { projectId: String(form.get('project')), spaceId: String(form.get('space')) };
-    void run(() => calls.createSample(input), ({ items }) => `ADR-012 and ${count(items, 'item')} are ready.`);
+    void run(
+      () => createAll(input),
+      ({ items, unfinished }) =>
+        unfinished ? `${count(items, 'item')} made so far. Press Continue to make the rest.` : `ADR-012 and ${count(items, 'item')} are ready. Open it, then press Blast Radius in the small row under its title.`,
+    );
+  }
+
+  /** One call cannot make everything in time, so this asks again until it is done. */
+  async function createAll(input: Parameters<Calls['createSample']>[0]) {
+    let reply = await calls.createSample(input);
+    for (let more = 0; more < 8 && reply.ok && reply.data.unfinished; more += 1) {
+      setProgress(`${count(reply.data.items, 'item')} made so far.`);
+      reply = await calls.createSample(input);
+    }
+    return reply;
   }
 
   const needsForm = home && (!home.sample || home.sampleUnfinished);
@@ -50,7 +67,7 @@ export function Home() {
       </header>
       <main className="home">
         <h1>See what relies on a decision before you change it.</h1>
-        <p>Open a Confluence page that holds a decision and press Blast Radius under its title. You see every ticket and page that relies on it, also the ones nobody linked.</p>
+        <p>Open a Confluence page that holds a decision and press Blast Radius in the small row under its title. You see every ticket and page that relies on it, also the ones nobody linked.</p>
 
         {home && (
           <section aria-labelledby="sample-title">
@@ -109,7 +126,7 @@ export function Home() {
             )}
           </section>
         )}
-        <p role="status">{busy ? 'Working on it. This can take a minute.' : message}</p>
+        <p role="status">{busy ? `Working on it. This can take a minute. ${progress}` : message}</p>
         {problem && (
           <p role="alert">
             <strong>{PROBLEMS[problem].title}</strong> {PROBLEMS[problem].next}

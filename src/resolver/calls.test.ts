@@ -598,3 +598,21 @@ test('remove also deletes tickets whose creation was never recorded', async () =
   expect(await get('removeSample')).toEqual({ removed: 33 });
   expect(site.tickets).toHaveLength(before);
 });
+
+test('a slow Jira makes the sample in several calls, never in one that Forge stops', async () => {
+  let late = 0;
+  const now = Date.now.bind(Date);
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + late);
+  const jira = products.jira;
+  products.jira = async (path, change) => {
+    const before = site.tickets.length;
+    const reply = await jira(path, change);
+    if (site.tickets.length > before) late += 4_000;
+    return reply;
+  };
+  const tickets = site.tickets.length;
+  expect(await get('createSample', { projectId: '10', spaceId: '20' })).toEqual({ url: '', items: 33, unfinished: true });
+  expect(await get('createSample', { projectId: '10', spaceId: '20' })).toMatchObject({ url: expect.stringContaining('http'), items: 40 });
+  expect(site.tickets).toHaveLength(tickets + 33);
+  clock.mockRestore();
+});
