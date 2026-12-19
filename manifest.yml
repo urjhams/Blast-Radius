@@ -33,6 +33,8 @@ permissions:
     - delete:page:confluence
     - read:space:confluence
     - write:comment:confluence
+    - read:label:confluence
+    - write:label:confluence
     - search:confluence
     - read:jira-work
     - write:jira-work
