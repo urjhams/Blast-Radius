@@ -180,6 +180,10 @@ header {
 .sign .review {
   stroke: var(--rev);
 }
+.sign .unsure {
+  stroke: var(--rev);
+  stroke-dasharray: 3 2;
+}
 .sign .never {
   stroke: var(--ai);
   stroke-dasharray: 4.2 2.6;

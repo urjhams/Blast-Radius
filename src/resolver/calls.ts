@@ -77,14 +77,16 @@ async function logCheck(visit: Visit, run: Run, n: number, answer: unknown, batc
 
 const usageKey = () => keys.usage(new Date().toISOString().slice(0, 10));
 
+const lettered = (texts: string[]) => texts.map((text, i) => ({ id: LETTERS[i]!, text, topic: firstWords(text) }));
+
 async function open(visit: Visit, _input: Input, context: any): Promise<Data<'open'>> {
   const content = context.extension?.content;
   if (!content?.id) return { place: 'home', jiraConnected: await jiraConnected(visit), decision: null, saved: null };
   if (content.type === 'blogpost') throw new Problem('bad_input', 'Blast Radius works on pages, not on blog posts.');
   const pageId = readId(String(content.id));
-  const [connected, { decision }] = await Promise.all([jiraConnected(visit), readPage(visit, pageId)]);
+  const [connected, { decision, storage }] = await Promise.all([jiraConnected(visit), readPage(visit, pageId)]);
   const saved = await readResult(visit, pageId);
-  return { place: 'page', jiraConnected: connected, decision, saved: saved?.decision.version === decision.version ? saved : null };
+  return { place: 'page', jiraConnected: connected, decision, sentences: lettered(decisionSentences(storage)), saved: saved?.decision.version === decision.version ? saved : null };
 }
 
 async function start(visit: Visit, input: Input): Promise<Data<'start'>> {
@@ -104,15 +106,17 @@ async function start(visit: Visit, input: Input): Promise<Data<'start'>> {
   if (used >= ANALYSES_PER_DAY) {
     throw new Problem('daily_cap', 'This site has used its ' + ANALYSES_PER_DAY + ' checks for today. Try again tomorrow.');
   }
-  const { entries, found } = await findItems(visit, page, texts, answers);
+  const { entries, found, scanned } = await findItems(visit, page, texts, answers);
   const kept = entries.slice(0, ITEM_LIMIT);
   const run: Run = {
     id: pageId + '-' + crypto.randomUUID(),
     decision: page.decision,
-    sentences: texts.map((text, i) => ({ id: LETTERS[i]!, text, topic: firstWords(text) })),
+    sentences: lettered(texts),
     items: kept.map(({ item }) => item),
     found,
+    scanned,
   };
+  console.log('Looked for items', Date.now() - visit.startedAt, 'ms', JSON.stringify({ found, scanned }));
   const batches = batchesOf(kept);
   await Promise.all([
     store.set(keys.current(visit.account, pageId), run, KEPT_DAYS),

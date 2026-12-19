@@ -3,10 +3,11 @@ import { TEXT_LIMIT } from '../core/judge';
 import { keys } from '../core/keys';
 import { pageLinks } from '../core/links';
 import { ITEM_LIMIT, type Answers } from '../core/result';
-import { candidatesJql, keywords, mentionsPageJql, pagesByTitleCql, remoteLinkJql } from '../core/search';
+import { buildScoutPrompt, readPicks, SCOUT_LIMIT } from '../core/scout';
+import { candidatesJql, keywords, mentionsPageJql, pagesByTitleCql, recentJql, remoteLinkJql } from '../core/search';
 import { adfToText, storageToText } from '../core/text';
 import { SAMPLE_RESULT } from '../shared/sample';
-import type { Decision, Item } from '../shared/types';
+import { LETTERS, type Decision, type Item } from '../shared/types';
 import { ignore, isRefused, needsConsent, Problem, statusOf, within, type Visit } from './shared';
 
 /** The invented owner of a sample item. */
@@ -239,8 +240,32 @@ const pageEntry = (linked: any, site: string, owner: string | undefined): Entry 
   text: (linked.title + '\n' + storageToText(linked.body?.storage?.value ?? '')).slice(0, TEXT_LIMIT),
 });
 
+/** The rest of the 25 seconds is for saving the run. */
+const SCOUT_END = 18_000;
+
+/** Lets AI look at recent tickets that have neither a link nor a keyword, because people describe the same thing in other words. */
+async function scout(visit: Visit, sentences: string[], projects: string[], known: Set<string>): Promise<{ picked: any[]; scanned: number | null }> {
+  const look = async () => {
+    const ids = (await searchTicketIds(visit, recentJql(projects))).filter((id) => !known.has('jira:' + id));
+    const tickets = await readTickets(visit, ids.slice(0, SCOUT_LIMIT));
+    if (!tickets.length) return { picked: [], scanned: 0 };
+    const texts = tickets.map((issue) => ticketEntry(issue, '', 'found', false).text);
+    const picks = readPicks(await visit.products.chat(buildScoutPrompt(sentences.map((text, i) => ({ id: LETTERS[i]!, text })), texts)), tickets.length);
+    if (!picks) throw new Error('No usable answer');
+    return { picked: picks.map((i) => tickets[i]), scanned: tickets.length };
+  };
+  try {
+    return await within(SCOUT_END - (Date.now() - visit.startedAt), look());
+  } catch (error) {
+    ignore(error);
+    // Never the message: it can hold text from a ticket.
+    console.error('Looking through recent tickets failed', statusOf(error));
+    return { picked: [], scanned: null };
+  }
+}
+
 /** What may rely on the decision: what people linked first, then what nobody linked. Text is loaded only for the items we keep. */
-export async function findItems(visit: Visit, page: Page, sentences: string[], answers: Answers): Promise<{ entries: Entry[]; found: number }> {
+export async function findItems(visit: Visit, page: Page, sentences: string[], answers: Answers): Promise<{ entries: Entry[]; found: number; scanned?: number | null }> {
   const links = pageLinks(page.storage, page.site);
   const words = keywords(sentences);
   const [ticketIds, pageIds, candidateIds] = await Promise.all([
@@ -262,14 +287,25 @@ export async function findItems(visit: Visit, page: Page, sentences: string[], a
   const keptIds = (kind: Item['kind']) => kept.filter((id) => id.startsWith(kind + ':')).map((id) => id.slice(5));
   const [tickets, pages] = await Promise.all([readTickets(visit, keptIds('jira')), readPages(visit, keptIds('page'))]);
   const { isSample } = page.decision;
-  const owners = await (isSample ? samplePageOwners : graphPageOwners)(visit, pages.map(({ id }) => String(id)));
+  const projects = tickets.filter(({ id }) => linked.has('jira:' + id)).map(({ key }) => key.replace(/-\d+$/, ''));
+  const known = new Set([...all, ...Object.keys(answers)]);
+  const [owners, { picked, scanned }] = await Promise.all([
+    (isSample ? samplePageOwners : graphPageOwners)(visit, pages.map(({ id }) => String(id))),
+    // Without room for more items, looking for them would only cost money.
+    linked.size < ITEM_LIMIT ? scout(visit, sentences, [...new Set<string>(projects)].slice(0, 20), known) : { picked: [], scanned: undefined },
+  ]);
   const loaded = new Map(
     [
-      ...tickets.map((issue) => ticketEntry(issue, page.site, linked.has('jira:' + issue.id) ? 'linked' : 'found', isSample)),
+      ...[...tickets, ...picked].map((issue) => ticketEntry(issue, page.site, linked.has('jira:' + issue.id) ? 'linked' : 'found', isSample)),
       ...pages.map((found) => pageEntry(found, page.site, owners[found.id])),
     ].map((entry) => [entry.item.id, entry]),
   );
-  const entries = kept.flatMap((id) => loaded.get(id) ?? []);
+  const load = (ids: string[]) => ids.flatMap((id) => loaded.get(id) ?? []);
+  const keptLinked = kept.filter((id) => linked.has(id));
+  const keptUnlinked = kept.filter((id) => !linked.has(id));
+  const before = load(kept).length;
+  // AI chose these by their meaning, so they go before the ones that only share a word.
+  const entries = [...load(keptLinked), ...load(picked.map(({ id }) => 'jira:' + id)), ...load(keptUnlinked)].slice(0, ITEM_LIMIT);
   // What this person cannot open does not count.
-  return { entries, found: all.length - (kept.length - entries.length) };
+  return { entries, found: all.length + picked.length - (kept.length - before), scanned };
 }

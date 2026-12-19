@@ -37,6 +37,11 @@ const phrase = (words: string): string => 'text ~ "\\"' + words.replace(/[^\p{L}
 export const candidatesJql = (words: string[]): string =>
   '(' + words.map(phrase).join(' OR ') + ') AND (statusCategory != Done OR updated >= -90d) ORDER BY updated DESC';
 
+/** Recent work in these projects, whatever its words are. Without projects, all recent work this person can see. */
+export const recentJql = (projects: string[]): string =>
+  (projects.length ? 'project in (' + projects.map(quoted).join(', ') + ') AND (statusCategory != Done OR updated >= -90d)' : 'updated >= -90d') +
+  ' ORDER BY updated DESC';
+
 export const mentionsPageJql = (pageId: string): string =>
   phrase('pages ' + pageId) + ' OR ' + phrase('pageId ' + pageId) + ' ORDER BY updated DESC';
 

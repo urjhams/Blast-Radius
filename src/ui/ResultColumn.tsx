@@ -91,6 +91,13 @@ function Summary({ result, checking, checked, total, problem, picked, onTryAgain
           </p>
         </>
       )}
+      {!checking && !picked && result.scanned !== undefined && result.scanned !== 0 && (
+        <p className="second">
+          {result.scanned === null
+            ? 'This time we could only find tickets by link or keyword. Check again to let AI look through the recent ones too.'
+            : `AI also looked through ${count(result.scanned, 'recent ticket')} with no link or keyword.`}
+        </p>
+      )}
       {!checking && result.found > result.checked && (
         <p className="second">
           Checked {result.checked} of {result.found}. The other {result.found - result.checked} were not looked at.

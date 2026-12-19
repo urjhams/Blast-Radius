@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Decision, Item, Letter, Sentence } from '../shared/types';
-import { evidenceFor, whereFrom } from './items';
+import { evidenceFor, isUnsure, whereFrom } from './items';
 import { PANEL, SLOT, gapFor, openInPlace, panelRows, zoomRightRows, type Place, type Point } from './layout';
 import { Marker } from './marks';
 import type { Answer } from './useAnalysis';
@@ -81,7 +81,9 @@ export function NeverLinked(props: Props) {
             {evidence && <p className="quote">“{evidence.quote}”</p>}
             {evidence && (
               <p className="where">
-                Relies on {evidence.sentence}, {sentences.find((s) => s.id === evidence.sentence)?.topic}
+                {isUnsure(open)
+                  ? `AI is not sure. May rely on ${evidence.sentence}.`
+                  : `Relies on ${evidence.sentence}, ${sentences.find((s) => s.id === evidence.sentence)?.topic}`}
               </p>
             )}
           </div>
@@ -107,7 +109,7 @@ export function NeverLinked(props: Props) {
                 </span>
                 <span className="name">
                   <span className="title">{item.title}</span>
-                  <span className={picked ? 'quote' : 'where'}>{picked && quote ? `“${quote}”` : whereFrom(item, decision)}</span>
+                  <span className={picked ? 'quote' : 'where'}>{picked && quote ? `“${quote}”` : whereFrom(item, decision) + (isUnsure(item) ? ', not sure' : '')}</span>
                 </span>
               </button>
             </li>

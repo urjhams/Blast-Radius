@@ -4,7 +4,7 @@ import type { Item, Letter } from '../shared/types';
 import { CommentReview } from './CommentReview';
 import { DecisionColumn } from './DecisionColumn';
 import { ItemList } from './ItemList';
-import { byUrgency, count, isAffected, isNeverLinked, isShown, needsReview, notAffectedText, reliesOn } from './items';
+import { byUrgency, count, isAffected, isNeverLinked, isShown, isUnsure, needsReview, notAffectedText, reliesOn } from './items';
 import { Brand } from './marks';
 import { ResultColumn, affectedBy } from './ResultColumn';
 import { Stage, type Change, type Filter } from './Stage';
@@ -26,6 +26,7 @@ const FILTERS = [
   { id: 'affected', word: 'Affected', passes: isAffected },
   { id: 'review', word: 'Needs review', passes: needsReview },
   { id: 'never', word: 'Never linked', passes: isNeverLinked },
+  { id: 'unsure', word: 'AI not sure', passes: isUnsure },
 ] as const;
 
 export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAnalysis> }) {
@@ -244,7 +245,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     </div>
   );
 
-  const outcome = result && shown.length > 0 && (
+  const outcome = result && (shown.length > 0 || checking) && (
     <ResultColumn
       key="result"
       decision={decision}
@@ -276,7 +277,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         <Brand />
         {result && (
           <div className="filters" role="group" aria-label="Show in the list">
-            {FILTERS.map(({ id, word, passes }) => (
+            {FILTERS.filter(({ id, passes }) => id !== 'unsure' || shown.some(passes)).map(({ id, word, passes }) => (
               <button
                 key={id}
                 type="button"
@@ -284,7 +285,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
                 onClick={() => (view === 'list' && filter === id ? showList(null) : showList(id))}
               >
                 <svg className="sign" viewBox="-8 -8 16 16" aria-hidden="true">
-                  {id === 'review' ? <rect className={id} x="-5" y="-5" width="10" height="10" /> : <circle className={id} r={id === 'never' ? 6.5 : 6} />}
+                  {id === 'review' || id === 'unsure' ? <rect className={id} x="-5" y="-5" width="10" height="10" /> : <circle className={id} r={id === 'never' ? 6.5 : 6} />}
                 </svg>
                 {word} <strong>{inScope.filter(passes).length}</strong>
               </button>

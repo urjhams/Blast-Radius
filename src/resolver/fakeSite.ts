@@ -44,6 +44,8 @@ export function fakeSite() {
     linkedInGraph: [] as string[],
     /** Return a status to refuse a request. */
     refuse: (_request: string): number | undefined => undefined,
+    /** The numbers of the recent tickets AI wants to read in full. Throw to fail. */
+    scout: (_content: { tickets: { ticket: number; text: string }[] }): unknown => [],
     /** The arguments of the model's tool call. Throw to fail. */
     model: (_content: { sentences: { letter: string; text: string }[]; items: { item: number; text: string }[] }): unknown => ({}),
 
@@ -80,6 +82,7 @@ export function fakeSite() {
     if (globalIds) return tickets.filter(({ links: all }) => all.some(({ globalId }) => globalIds.includes('"' + globalId + '"')));
     const [, project, label] = jql.match(/^project = (\d+) AND labels = "(.*)"$/) ?? [];
     if (label) return tickets.filter((ticket) => ticket.project === project && ticket.labels.includes(label));
+    if (/^(project in|updated)/.test(jql)) return tickets.filter(({ key }) => !jql.startsWith('project') || jql.includes('"' + key.replace(/-\d+$/, '') + '"'));
     const phrases = [...jql.matchAll(/text ~ "\\"(.*?)\\""/g)].map((match) => match[1]!.toLowerCase());
     return tickets.filter(({ fields }) => {
       const text = (fields.summary + ' ' + adfToText(fields.description)).toLowerCase().replace(/[^\p{L}\p{N}_]+/gu, ' ');
@@ -170,9 +173,11 @@ export function fakeSite() {
       return { confluencePageLinkedConfluencePages: { edges, pageInfo: { hasNextPage: false, endCursor: null } } };
     },
     chat: async (prompt) => {
-      site.prompts.push(prompt);
-      const input = site.model(JSON.parse(prompt.messages[1]!.content));
-      return { choices: [{ finish_reason: 'tool_use', message: { role: 'assistant', tool_calls: [{ function: { name: 'report_items', arguments: input } }] } }] };
+      const content = JSON.parse(prompt.messages[1]!.content);
+      const { name } = prompt.tool_choice.function;
+      if (!content.tickets) site.prompts.push(prompt);
+      const input = content.tickets ? { tickets: site.scout(content) } : site.model(content);
+      return { choices: [{ finish_reason: 'tool_use', message: { role: 'assistant', tool_calls: [{ function: { name, arguments: input } }] } }] };
     },
     store: {
       get: async <T>(key: string) => structuredClone(stored.get(key)) as T | undefined,

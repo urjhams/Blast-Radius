@@ -29,7 +29,7 @@ export interface PostOutcome {
 
 /** Every call the screen can make. Names match the resolver functions. */
 export interface Calls {
-  open(): Promise<Reply<{ place: 'page' | 'home'; jiraConnected: boolean; decision: Decision | null; saved: Result | null }>>;
+  open(): Promise<Reply<{ place: 'page' | 'home'; jiraConnected: boolean; decision: Decision | null; /** Shown while the first check looks for items. */ sentences?: Sentence[]; saved: Result | null }>>;
   start(input: { pageId: string }): Promise<Reply<{ runId: string; batches: number; result: Result }>>;
   check(input: { runId: string; batch: number }): Promise<Reply<{ items: Item[]; dropped: string[]; topics?: Pick<Sentence, 'id' | 'topic'>[] }>>;
   finish(input: { runId: string }): Promise<Reply<Result>>;

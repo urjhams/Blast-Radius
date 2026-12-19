@@ -6,12 +6,14 @@ export const isShown = (item: Item) =>
 export const isNeverLinked = (item: Item) => item.source === 'found' && item.answer === null;
 export const isAffected = (item: Item) => item.state === 'checked' && item.impact === 'affected';
 export const needsReview = (item: Item) => item.state === 'checked' && item.impact === 'review';
+/** AI had to guess, so a person decides. Part of "Needs review", whether someone linked the item or not. */
+export const isUnsure = (item: Item) => item.state === 'checked' && item.confidence === 'low';
 export const reliesOn = (item: Item, letter: Letter) => item.evidence.some((e) => e.sentence === letter);
 
 export const evidenceFor = (item: Item, letter: Letter | null) =>
   item.evidence.find((e) => e.sentence === letter) ?? item.evidence[0];
 
-const rank = (item: Item) => (isNeverLinked(item) ? 0 : 3) + (isAffected(item) ? 0 : needsReview(item) ? 1 : 2);
+const rank = (item: Item) => (isNeverLinked(item) ? 0 : 3) + (isAffected(item) ? 0 : isUnsure(item) ? 1.5 : needsReview(item) ? 1 : 2);
 const mainSentence = (item: Item) => item.evidence[0]?.sentence ?? 'Z';
 
 /** Never linked first, then affected, then needs review, each in sentence order. */
@@ -29,7 +31,7 @@ export function notAffectedText({ notAffected, notAffectedKeys }: Result) {
 
 export function stateWord(item: Item) {
   if (item.state !== 'checked') return 'Not checked yet';
-  return item.impact === 'affected' ? 'Affected' : 'Needs review';
+  return item.impact === 'affected' ? 'Affected' : isUnsure(item) ? 'Needs review, AI is not sure' : 'Needs review';
 }
 
 export const whereFrom = (item: Item, decision: Decision) =>

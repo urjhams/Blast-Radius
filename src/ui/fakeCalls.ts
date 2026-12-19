@@ -1,5 +1,5 @@
 // Development only: the screen against sample data, with no Forge. What to show comes from the address:
-//   ?state=saved | first | limit | savedlimit | partial | dropped | nojira | noaccess | notext | empty | postfail | postlost | deadrun
+//   ?state=saved | first | limit | savedlimit | partial | dropped | nojira | noaccess | notext | empty | postfail | postlost | deadrun | undofails | unsure
 //   ?state=home | homeready | homeunfinished
 //   ?items=60 or 120   ?sentences=1 to 6   ?theme=dark or light   ?wait=0 (no delays)
 import type { Calls, ErrorCode, Reply } from '../shared/api';
@@ -46,6 +46,8 @@ export function sampleResult(itemCount = 40, sentenceCount = 4): Result {
 export function createFakeCalls(params: URLSearchParams): Calls {
   const state = params.get('state') ?? 'saved';
   const full = sampleResult(Number(params.get('items') ?? 40), Number(params.get('sentences') ?? 4));
+  // One that nobody linked and one that someone did.
+  if (state === 'unsure') for (const i of [1, 5, 14]) full.items[i] = { ...full.items[i]!, impact: 'review', confidence: 'low' };
   const wait = (ms: number) => new Promise((done) => setTimeout(done, params.get('wait') === '0' ? 0 : ms));
   const ok = <T>(data: T): Reply<T> => ({ ok: true, data });
   const fail = (code: ErrorCode): Reply<never> => ({ ok: false, code, message: 'A made up failure.' });
@@ -62,6 +64,7 @@ export function createFakeCalls(params: URLSearchParams): Calls {
   const notAffected = state === 'dropped' ? full.items.filter((item) => item.source === 'linked').slice(0, 2) : [];
 
   const waiting = (item: Item): Item => ({ ...item, state: 'waiting', impact: 'review', evidence: [], reason: '' });
+  const firstWords = (s: Sentence) => ({ ...s, topic: s.text.split(' ').slice(0, 3).join(' ') });
   const current = (): Result => ({
     ...full,
     notAffected: notAffected.length,
@@ -80,15 +83,15 @@ export function createFakeCalls(params: URLSearchParams): Calls {
       await wait(250);
       if (state === 'noaccess') return fail('no_access');
       if (state.startsWith('home')) return ok({ place: 'home', jiraConnected: true, decision: null, saved: null });
-      const saved = ['saved', 'savedlimit', 'postfail', 'postlost'].includes(state) ? current() : null;
-      return ok({ place: 'page', jiraConnected: state !== 'nojira', decision: full.decision, saved });
+      const saved = ['saved', 'savedlimit', 'postfail', 'postlost', 'unsure'].includes(state) ? current() : null;
+      return ok({ place: 'page', jiraConnected: state !== 'nojira', decision: full.decision, sentences: state === 'notext' ? [] : full.sentences.map(firstWords), saved });
     },
     async start() {
       await wait(700);
       if (state === 'notext') return fail('no_decision_text');
       starts++;
       checked.clear();
-      const sentences = full.sentences.map((s) => ({ ...s, topic: s.text.split(' ').slice(0, 3).join(' ') }));
+      const sentences = full.sentences.map(firstWords);
       if (state === 'empty') return ok({ runId: 'run', batches: 0, result: { ...full, sentences, items: [], checked: 23, found: 23 } });
       return ok({ runId: 'run', batches, result: { ...full, savedAnswer: false, sentences, items: full.items.map(waiting) } });
     },
@@ -104,7 +107,7 @@ export function createFakeCalls(params: URLSearchParams): Calls {
     },
     async finish() {
       await wait(200);
-      return ok(state === 'empty' ? { ...full, items: [], checked: 23, found: 23, savedAnswer: false } : { ...current(), savedAnswer: false });
+      return ok(state === 'empty' ? { ...full, items: [], checked: 23, found: 23, savedAnswer: false } : { ...current(), savedAnswer: false, scanned: state === 'partial' ? null : 100 });
     },
     async answer({ itemId, answer }) {
       await wait(350);

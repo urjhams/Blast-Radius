@@ -23,7 +23,7 @@ import { Marker, ringSplit } from './marks';
 import { NeverLinked, cssVars, gapOf } from './NeverLinked';
 import type { Answer } from './useAnalysis';
 
-export type Filter = 'affected' | 'review' | 'never' | null;
+export type Filter = 'affected' | 'review' | 'never' | 'unsure' | null;
 export type Change = Letter | 'all' | null;
 
 interface Props {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ErrorCode, Reply } from '../shared/api';
-import type { Decision, Item, Result } from '../shared/types';
+import type { Decision, Item, Result, Sentence } from '../shared/types';
 import { calls } from './calls';
 
 export interface Problem {
@@ -20,6 +20,7 @@ export type Answer = 'link' | 'not_related' | 'undo';
 
 const AT_ONCE = 4;
 const START: State = { step: 'opening', problem: null, decision: null, result: null, total: 0, checked: 0 };
+const NOTHING_YET = { items: [], notAffected: 0, found: 0, checked: 0, savedAnswer: false, generatedAt: '' };
 const isLimit = (code: ErrorCode) => code === 'ai_limit' || code === 'daily_cap';
 const withAnswer = (result: Result, itemId: string, answer: Item['answer']): Result => ({
   ...result,
@@ -42,23 +43,26 @@ export function useAnalysis() {
     setState(START);
     const reply = await calls.open();
     if (!reply.ok) return change({ step: 'stopped', problem: reply });
-    const { place, jiraConnected, decision, saved } = reply.data;
+    const { place, jiraConnected, decision, sentences, saved } = reply.data;
     if (place === 'home') return change({ step: 'home' });
     if (!decision) return change({ step: 'stopped', problem: { code: 'no_access', message: '' } });
     if (!jiraConnected) return change({ step: 'stopped', decision, problem: { code: 'no_jira', message: '' } });
     if (saved?.decision.version === decision.version) return change({ step: 'done', decision, result: saved });
-    return start(decision);
+    return start(decision, sentences);
   }
 
-  async function start(decision: Decision) {
+  async function start(decision: Decision, sentences: Sentence[] = []) {
+    const earlier = sentences.length ? null : state.result;
     change({ step: 'checking', problem: null, decision, total: 0, checked: 0 });
+    // Finding the items takes some seconds, so a first visit starts with the sentences.
+    if (sentences.length) change({ result: { ...NOTHING_YET, decision, sentences } });
     const reply = await calls.start({ pageId: decision.pageId });
     // An earlier result stays on screen when a new check cannot start.
-    if (!reply.ok) return setState((old) => ({ ...old, step: old.result ? 'done' : 'stopped', problem: reply }));
+    if (!reply.ok) return change({ step: earlier ? 'done' : 'stopped', problem: reply, result: earlier });
     const { runId, batches, result } = reply.data;
     run.current = { id: runId, failed: [] };
     change({ result, total: result.items.length });
-    return check(runId, Array.from({ length: batches }, (_, i) => i), state.result);
+    return check(runId, Array.from({ length: batches }, (_, i) => i), earlier);
   }
 
   async function check(runId: string, batches: number[], earlier: Result | null) {

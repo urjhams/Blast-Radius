@@ -327,6 +327,17 @@ const scenarios = {
     check('a lost reply does not claim that nothing was posted', await lost.run("document.querySelector('.review-foot').textContent.includes('Nothing was posted')"), false);
     await leave(lost, 'post lost');
 
+    const unsure = await visit(open, '?state=unsure');
+    check('a guess has its own place', await unsure.run("document.querySelector('.filters').textContent.replace(/\\s+/g, ' ').trim()"), 'Affected 24Needs review 16Never linked 5AI not sure 3');
+    check('a guess comes last in the panel', await unsure.run("[...document.querySelectorAll('.never-linked li .where')].slice(-2).every((e) => e.textContent.endsWith(', not sure'))"));
+    check('a guess, what it looks like', await unsure.run(AUDIT), CLEAN);
+    await unsure.run("(document.querySelector('.never-linked li:last-child button').click(), 0)");
+    await unsure.settle();
+    check('the open guess says so', await unsure.run("document.querySelector('.open-text').textContent.includes('AI is not sure. May rely on')"));
+    await unsure.click('.filters button >> AI not sure');
+    check('the list shows only guesses', await unsure.run(text('#list-title')), '3 items where AI is not sure');
+    await leave(unsure, 'unsure');
+
     const refused = await visit(open, '?state=undofails');
     await refused.until("document.querySelector('.checked-on') && document.querySelector('#link-it')");
     await refused.settle();

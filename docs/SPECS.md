@@ -58,7 +58,8 @@ The screen drives the batches. That needs no queue and no polling, and results a
    - tickets whose text contains the page address
 3. **Linked pages.** Teamwork Graph `confluencePageLinkedConfluencePages`, plus `confluencePageOwners` for their owners. If the graph fails, read the links in the page body.
 4. **Candidates nobody linked.** Pick distinctive words from the sentences (names, code, capitals, numbers), search Jira text, keep open or recent tickets that are not already linked.
-5. **Cap.** 60 items, linked first. If more exist, the screen says "Checked 60 of 84".
+5. **Recent tickets in other words.** Keywords miss a ticket that says the same thing differently. So AI also looks at the title and the first 240 characters of the 100 latest tickets, in the projects of the linked tickets, that have no link and no keyword. What it picks is then read in full and needs a quote like everything else. If this step fails, the check goes on and the screen says so.
+6. **Cap.** 60 items, linked first. If more exist, the screen says "Checked 60 of 84".
 
 Why not one graph query for everything: new apps can no longer send their own query text to the Teamwork Graph. They can use Atlassian's ready-made queries, or queries registered from a signed-in browser. No ready-made query goes from a page to its tickets.
 
@@ -121,6 +122,7 @@ interface Result {
   notAffected: number;
   found: number;                 // everything we found
   checked: number;               // after the cap
+  scanned?: number | null;       // recent tickets AI looked through, null when that failed
   savedAnswer: boolean;          // true for the sample's recorded answer
   generatedAt: string;
 }
@@ -189,6 +191,8 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | BH-016 | 60 items, 14 never linked | No overlap, "8 more in the list" |
 | BH-017 | Keyboard only, or Reduce Motion | Everything works, final states show at once |
 | BH-018 | Map or list | Same items, same actions, same counts |
+| BH-020 | AI had to guess | The item counts as Needs review, never as Affected, says "AI is not sure", and has its own filter |
+| BH-021 | A ticket relies on the decision but shares no word with it | AI can still find it among the 100 latest tickets. The screen says how many it looked through |
 | BH-019 | Remove sample | Deletes only what the app created, after a confirmation that lists it |
 
 ## Sample decision

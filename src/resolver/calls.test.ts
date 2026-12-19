@@ -81,6 +81,37 @@ test('open, start, check, finish and open again', async () => {
   expect((await openPage()).saved).toBeNull();
 });
 
+test('AI finds a ticket that shares no word with the decision, and a guess is left to a person', async () => {
+  const slow = site.addTicket('PAY-90', 'Thanh toán bị chậm', 'Dữ liệu đến trễ vài giây vì phải chờ lượt hỏi tiếp theo.');
+  const other = site.addTicket('ZZZ-1', 'In another project', 'Nobody linked anything from here.');
+  let seen: string[] = [];
+  site.scout = ({ tickets }) => {
+    seen = tickets.map(({ text }) => text);
+    return tickets.filter(({ text }) => text.startsWith('Thanh')).map(({ ticket }) => ticket);
+  };
+  site.model = (content) => {
+    const answer = quoteEverything(content) as { items: { item: number; confidence: string }[] };
+    answer.items.forEach((row) => content.items[row.item - 1]!.text.startsWith('Thanh') && (row.confidence = 'low'));
+    return answer;
+  };
+  const { result } = await analyse();
+  expect(result).toMatchObject({ scanned: 1, found: 5, checked: 5 });
+  expect(result.items.find(({ id }) => id === 'jira:' + slow.id)).toMatchObject({ source: 'found', impact: 'review', confidence: 'low', state: 'checked' });
+  expect(seen).toHaveLength(1);
+  expect(result.items.some(({ id }) => id === 'jira:' + other.id)).toBe(false);
+
+  await get('answer', { pageId, itemId: 'jira:' + slow.id, answer: 'not_related' });
+  expect((await get('start', { pageId })).result.items.some(({ id }) => id === 'jira:' + slow.id)).toBe(false);
+});
+
+test('when AI cannot look through recent tickets, the check goes on and says so', async () => {
+  site.addTicket('PAY-91', 'Slow payouts', 'They wait.');
+  site.scout = () => {
+    throw Object.assign(new Error('down'), { status: 500 });
+  };
+  expect((await analyse()).result).toMatchObject({ scanned: null, found: 4 });
+});
+
 test('a checked batch is not paid for twice', async () => {
   const { runId } = await get('start', { pageId });
   const once = await get('check', { runId, batch: 0 });
@@ -308,7 +339,7 @@ test('the log holds verdicts for the sample only, never for tickets of the site'
     expect(lines.join()).not.toContain('"Alert on bloat"');
     log.mockClear();
     await analyse();
-    expect(log.mock.calls.every(([first]) => first === 'Checked batch')).toBe(true);
+    expect(log.mock.calls.every(([first]) => first === 'Checked batch' || first === 'Looked for items')).toBe(true);
   } finally {
     log.mockRestore();
   }

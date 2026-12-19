@@ -2,6 +2,7 @@ import { asUser, getAppContext, type Route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { chat } from '@forge/llm';
 import type { Prompt } from '../core/judge';
+import type { buildScoutPrompt } from '../core/scout';
 import { RequestFailed } from './shared';
 
 interface Change {
@@ -15,7 +16,7 @@ export interface Products {
   jira(path: Route, change?: Change): Promise<any>;
   confluence(path: Route, change?: Change): Promise<any>;
   graph(operationName: string, query: string, variables: Record<string, string>): Promise<any>;
-  chat(prompt: Prompt): Promise<unknown>;
+  chat(prompt: Prompt | ReturnType<typeof buildScoutPrompt>): Promise<unknown>;
   store: {
     get<T>(key: string): Promise<T | undefined>;
     set(key: string, value: unknown, days?: number): Promise<void>;

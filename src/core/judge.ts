@@ -1,6 +1,6 @@
 import type { Impact, Item, Letter, Sentence } from '../shared/types';
 
-const MODEL = 'claude-sonnet-5-5';
+export const MODEL = 'claude-sonnet-5-5';
 export const TEXT_LIMIT = 1500;
 const QUOTE_LIMIT = 240;
 const TOOL = 'report_items';
@@ -20,6 +20,8 @@ const SYSTEM = [
   '- affected: the item is work that is built directly on what a sentence says, such as code, a query, a job or a setting. If the sentence changes, that work breaks or must be redone.',
   '- review: the item would mostly survive the change, but its owner should check it. Documents, guides, diagrams, policies, audits and reports that only describe or use the result belong here.',
   '- not_affected: the item does not rely on any sentence.',
+  'An item may use other words than the decision, another language, or name only a symptom. Judge the meaning.',
+  'Confidence says how sure you are that the item relies on the decision. Use low when you had to guess. Report a guess as review with low confidence, not as not_affected, so that a person can look at it.',
   'Unless it is not_affected, give one to three pieces of evidence, the most important sentence first.',
   'A quote is copied character by character from the text of that item, 12 to 200 characters long. Never shorten, join or correct it, and never quote the decision.',
   'Quote the line that says what the item itself does or needs. Quote general background only when nothing else fits.',
@@ -82,17 +84,21 @@ const asList = (value: unknown): Record<string, unknown>[] => (Array.isArray(val
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined => allowed.find((option) => option === value);
 const asLine = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
 
+/** What the model passed to the tool, or undefined. Nothing about it is checked yet. */
+export function toolInput(response: unknown, tool: string): unknown {
+  const calls = asList(asRecord(response).choices).flatMap((choice) => asList(asRecord(choice.message).tool_calls));
+  const input = calls.map((call) => asRecord(call.function)).find((call) => call.name === tool)?.arguments;
+  if (typeof input !== 'string') return input;
+  try {
+    return JSON.parse(input);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads the model's answer without trusting it. Verdicts are keyed by the place of the item in the batch. Null when nothing is usable. */
 export function readAnswer(response: unknown, itemCount: number, letters: Letter[]) {
-  const calls = asList(asRecord(response).choices).flatMap((choice) => asList(asRecord(choice.message).tool_calls));
-  let input: unknown = calls.map((call) => asRecord(call.function)).find((call) => call.name === TOOL)?.arguments;
-  if (typeof input === 'string') {
-    try {
-      input = JSON.parse(input);
-    } catch {
-      return null;
-    }
-  }
+  const input = toolInput(response, TOOL);
   const verdicts = new Map<number, Verdict>();
   for (const row of asList(asRecord(input).items)) {
     const place = Number(row.item) - 1;

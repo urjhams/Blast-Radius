@@ -12,6 +12,7 @@ export interface Run {
   sentences: Sentence[];
   items: Item[];
   found: number;
+  scanned?: number | null;
 }
 export interface Batch {
   items: Item[];
@@ -42,7 +43,9 @@ export function judgeBatch(items: Item[], texts: string[], verdicts: Map<number,
       const verbatim = findQuote(quote, texts[i]!);
       if (verbatim && evidence.length < 3 && !evidence.some((e) => e.sentence === sentence)) evidence.push({ sentence, quote: verbatim });
     }
-    const { impact, confidence, reason } = verdict;
+    const { confidence, reason } = verdict;
+    // A guess is for a person to decide, so it never counts as affected.
+    const impact = verdict.impact === 'affected' && confidence === 'low' ? 'review' : verdict.impact;
     if (impact === 'not_affected' || (!evidence.length && item.source === 'found')) {
       batch.dropped.push(item.id);
       if (item.source === 'linked') batch.notAffected++;
@@ -87,6 +90,7 @@ export function joinResult(run: Run, batches: (Batch | undefined)[], answers: An
     notAffectedKeys,
     found: run.found,
     checked: run.items.length,
+    scanned: run.scanned,
     savedAnswer: false,
     generatedAt: new Date().toISOString(),
   };

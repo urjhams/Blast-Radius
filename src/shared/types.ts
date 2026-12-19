@@ -58,6 +58,8 @@ export interface Result {
   found: number;
   /** Items after the cap. */
   checked: number;
+  /** Recent tickets without a link or keyword that AI looked at. Null when that failed, so the screen can say so. */
+  scanned?: number | null;
   /** True for the sample decision's recorded AI answer. */
   savedAnswer: boolean;
   generatedAt: string;

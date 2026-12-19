@@ -27,6 +27,7 @@ For your own page, put the decision below a heading called **Decision**.
 ## Limits
 
 - One check covers up to 60 items, and a site gets 20 checks a day.
+- Tickets nobody linked are found in two ways: by the decision's keywords in all of Jira, and by AI in the 100 latest other tickets of the projects that are already linked. Older tickets without a keyword can be missed. The app says how many it looked through.
 - The app finds pages that the decision links to, not pages that link to the decision.
 - On a site where the app has not yet seen a Confluence link on a ticket, a ticket linked only from Jira can be missed.
 
