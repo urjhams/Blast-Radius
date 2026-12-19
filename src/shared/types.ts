@@ -43,6 +43,14 @@ export interface PageBlock {
   text: string;
 }
 
+/** The page as it stands, for the opening. */
+export interface PageView {
+  id: string;
+  title: string;
+  blocks: PageBlock[];
+  sentences: Sentence[];
+}
+
 export interface Decision {
   pageId: string;
   title: string;

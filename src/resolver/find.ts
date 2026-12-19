@@ -18,8 +18,6 @@ export const ownLinkId = (pageId: string): string => 'blast-radius-page-' + page
 
 export interface Page {
   decision: Decision;
-  /** The title as it stands on the page. */
-  title: string;
   storage: string;
   /** https://example.atlassian.net */
   site: string;
@@ -50,7 +48,6 @@ export async function readPage({ products }: Visit, pageId: string): Promise<Pag
   const { title, meta } = isSample ? SAMPLE_RESULT.decision : { title: page.title, meta: updatedOn(page.version.createdAt) };
   return {
     decision: { pageId, title, url: page._links.base + page._links.webui, meta, version: page.version.number, isSample },
-    title: page.title,
     storage: page.body?.storage?.value ?? '',
     site: new URL(page._links.base).origin,
     spaceKey: page._links.webui.match(/\/spaces\/([^/]+)\//)?.[1] ?? null,

@@ -1,10 +1,10 @@
 // Development only: the screen against sample data, with no Forge. What to show comes from the address:
 //   ?state=saved | first | limit | savedlimit | partial | dropped | nojira | noaccess | notext | empty | postfail | postlost | deadrun | undofails | unsure
 //   ?state=home | homeready | homeunfinished
-//   ?items=60 or 120   ?sentences=1 to 6   ?theme=dark or light   ?wait=0 (no delays)
+//   ?items=60 or 120   ?sentences=1 to 6   ?theme=dark or light   ?wait=0 (no delays)   ?open=2000 (a slow resolver)
 import type { Calls, ErrorCode, Reply } from '../shared/api';
 import { SAMPLE_ITEMS, SAMPLE_RESULT, SAMPLE_SENTENCES } from '../shared/sample';
-import { LETTERS, type Item, type Result, type Sentence } from '../shared/types';
+import { LETTERS, type Item, type PageView, type Result, type Sentence } from '../shared/types';
 import type { Host } from './calls';
 
 const MORE_SENTENCES: Sentence[] = [
@@ -80,11 +80,11 @@ export function createFakeCalls(params: URLSearchParams): Calls {
 
   return {
     async open() {
-      await wait(250);
+      await wait(Number(params.get('open') ?? 250));
       if (state === 'noaccess') return fail('no_access');
       if (state.startsWith('home')) return ok({ place: 'home', jiraConnected: true, decision: null, saved: null });
       const saved = ['saved', 'savedlimit', 'postfail', 'postlost', 'unsure'].includes(state) ? current() : null;
-      return ok({ place: 'page', jiraConnected: state !== 'nojira', decision: full.decision, sentences: state === 'notext' ? [] : full.sentences.map(firstWords), page: pageOf(full), saved });
+      return ok({ place: 'page', jiraConnected: state !== 'nojira', decision: full.decision, sentences: state === 'notext' ? [] : full.sentences.map(firstWords), saved });
     },
     async start() {
       await wait(700);
@@ -160,8 +160,9 @@ export function createFakeCalls(params: URLSearchParams): Calls {
   };
 }
 
-/** The page the resolver would read. */
-const pageOf = ({ sentences }: Result) => ({
+const pageOf = ({ decision, sentences }: Result): PageView => ({
+  id: decision.pageId,
+  sentences,
   title: 'ADR-012: Postgres for the event store (sample)',
   blocks: [
     { kind: 'heading' as const, text: 'Context' },
@@ -177,6 +178,10 @@ const pageOf = ({ sentences }: Result) => ({
 const params = new URLSearchParams(globalThis.location?.search);
 export const fakeHost: Host = {
   calls: createFakeCalls(params),
+  async readPage() {
+    await new Promise((done) => setTimeout(done, params.get('wait') === '0' ? 0 : 150));
+    return /^(home|noaccess|notext)/.test(params.get('state') ?? '') ? null : pageOf(sampleResult(40, Number(params.get('sentences') ?? 4)));
+  },
   openLink: (url) => void window.open(url, '_blank', 'noopener'),
   followTheme: () => {
     document.documentElement.dataset.colorMode = params.get('theme') ?? 'dark';

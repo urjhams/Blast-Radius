@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ErrorCode, Reply } from '../shared/api';
-import type { Decision, Item, PageBlock, Result, Sentence } from '../shared/types';
-import { calls } from './calls';
+import type { Decision, Item, PageView, Result, Sentence } from '../shared/types';
+import { calls, readPage } from './calls';
 
 export interface Problem {
   code: ErrorCode;
   message: string;
 }
 interface State {
+  page: PageView | null;
   /** 'stopped' means there is nothing to show but the problem. */
-  /** The page as it stands, for the opening. */
-  page: { title: string; blocks: PageBlock[] } | null;
   step: 'opening' | 'checking' | 'done' | 'stopped' | 'home';
   problem: Problem | null;
   decision: Decision | null;
@@ -44,10 +43,17 @@ export function useAnalysis() {
 
   async function open() {
     setState(START);
+    const seen = readPage().then((page) => {
+      if (!page?.sentences.length) return;
+      const decision = { pageId: page.id, title: page.title, url: '', meta: '', version: 0, isSample: false };
+      change({ page, decision, result: { ...NOTHING_YET, decision, sentences: page.sentences } });
+    });
     const reply = await calls.open();
+    await seen;
+    // What was read for the opening makes way for the answer.
+    change({ decision: null, result: null });
     if (!reply.ok) return change({ step: 'stopped', problem: reply });
-    const { place, jiraConnected, decision, sentences, page = null, saved } = reply.data;
-    change({ page });
+    const { place, jiraConnected, decision, sentences, saved } = reply.data;
     if (place === 'home') return change({ step: 'home' });
     if (!decision) return change({ step: 'stopped', problem: { code: 'no_access', message: '' } });
     if (!jiraConnected) return change({ step: 'stopped', decision, problem: { code: 'no_jira', message: '' } });

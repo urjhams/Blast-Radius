@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Decision, PageBlock, Sentence } from '../shared/types';
+import type { Decision, PageBlock, PageView, Sentence } from '../shared/types';
 import { Loading } from './Loading';
 
 /** Long enough to see where the sentences come from. A press or a key ends it earlier. */
@@ -118,7 +118,7 @@ function pieces(blocks: PageBlock[], sentences: Sentence[]): Piece[] {
 }
 
 /** The page as it stands, with the letters the app gives to the sentences of the decision. */
-export function Sheet({ page, decision, sentences, checking }: { page: { title: string; blocks: PageBlock[] } | null; decision: Decision; sentences: Sentence[]; checking: boolean }) {
+export function Sheet({ page, decision, sentences, checking }: { page: PageView | null; decision: Decision; sentences: Sentence[]; checking: boolean }) {
   const sheet = useRef<HTMLDivElement>(null);
   // On a long page the decision can start below the edge.
   useLayoutEffect(() => {

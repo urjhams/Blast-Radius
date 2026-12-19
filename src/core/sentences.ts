@@ -1,3 +1,4 @@
+import { LETTERS, type Sentence } from '../shared/types';
 import { storageToText } from './text';
 
 const MOST = 6;
@@ -56,3 +57,7 @@ export function decisionSentences(storage: string): string[] {
 
 export const firstWords = (sentence: string): string =>
   sentence.split(/\s+/).slice(0, 3).join(' ').replace(/[\s.,;:!?]+$/, '').slice(0, 40);
+
+/** The sentences of the decision with their letters. The topics are the first words until AI names them. */
+export const letteredSentences = (storage: string): Sentence[] =>
+  decisionSentences(storage).map((text, i) => ({ id: LETTERS[i]!, text, topic: firstWords(text) }));

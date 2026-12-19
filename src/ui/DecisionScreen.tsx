@@ -67,7 +67,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const shown = result?.items.filter(isShown) ?? [];
   const { reading, landing } = useIntro({
     has: (result?.sentences.length ?? 0) > 0,
-    ready: shown.length > 0 || !checking,
+    ready: shown.length > 0 || (!checking && step !== 'opening'),
     still: narrow || lessMotion.matches,
   });
   const inScope = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
@@ -377,7 +377,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
           key="decision"
           decision={decision}
           result={result}
-          checking={checking}
+          checking={checking || step === 'opening'}
           picked={picked}
           changing={changing}
           onPick={pick}

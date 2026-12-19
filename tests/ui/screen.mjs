@@ -353,6 +353,13 @@ const scenarios = {
     check('after the opening', await page.run(AUDIT), CLEAN);
     await leave(page, 'the opening');
 
+    const slow = await open(`${address}?state=first&open=2000`);
+    await slow.until("document.querySelectorAll('.sheet .said').length === 4");
+    check('the page shows before the resolver answers', await slow.run("(window.sheet = document.querySelector('.sheet'), document.querySelector('.loading').textContent)"), 'Reading the decision on this page');
+    await slow.until("document.querySelector('.loading')?.textContent === 'Finding what relies on this decision'");
+    check('and stays in place when it does', await slow.run('window.sheet.isConnected'));
+    await leave(slow, 'slow opening');
+
     const quick = await open(address);
     await quick.until("document.querySelector('.reading .sheet')");
     const started = Date.now();

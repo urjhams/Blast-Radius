@@ -1,4 +1,6 @@
-import { invoke, router, view } from '@forge/bridge';
+import { invoke, requestConfluence, router, view } from '@forge/bridge';
+import { pageBlocks } from '../core/page';
+import { letteredSentences } from '../core/sentences';
 import type { Calls, Reply } from '../shared/api';
 import type { Host } from './calls';
 
@@ -23,6 +25,20 @@ export const forgeHost: Host = {
     home: ask('home'),
     createSample: ask('createSample'),
     removeSample: ask('removeSample'),
+  },
+  // Only for the opening. When it fails, the resolver's answer says why.
+  async readPage() {
+    try {
+      const content = (await view.getContext()).extension.content;
+      if (!content?.id || content.type === 'blogpost') return null;
+      const reply = await requestConfluence(`/wiki/api/v2/pages/${encodeURIComponent(content.id)}?body-format=storage`);
+      if (!reply.ok) return null;
+      const { title, body } = await reply.json();
+      const storage = body?.storage?.value ?? '';
+      return { id: String(content.id), title, blocks: pageBlocks(storage), sentences: letteredSentences(storage) };
+    } catch {
+      return null;
+    }
   },
   openLink: (url) => void router.open(url).catch(() => undefined),
   followTheme: () => void view.theme.enable().catch(() => undefined),

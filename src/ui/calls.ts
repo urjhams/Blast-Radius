@@ -1,7 +1,10 @@
 import type { Calls } from '../shared/api';
+import type { PageView } from '../shared/types';
 
 export interface Host {
   calls: Calls;
+  /** Reads the page straight from Confluence, which is quicker than the resolver. Null when there is none to show. */
+  readPage(): Promise<PageView | null>;
   openLink(url: string): void;
   followTheme(): void;
   /** Closes the window the app runs in and shows the page again. */
@@ -15,4 +18,4 @@ const host: Host =
     ? (await import('./fakeCalls')).fakeHost
     : (await import('./forgeCalls')).forgeHost;
 
-export const { calls, openLink, followTheme, close } = host;
+export const { calls, readPage, openLink, followTheme, close } = host;
