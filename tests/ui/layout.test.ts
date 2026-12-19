@@ -15,6 +15,7 @@ import {
   glowRadius,
   hotRadius,
   linesNeeded,
+  openInPlace,
   panelRows,
   placesFor,
   zoomLeftRows,
@@ -136,6 +137,18 @@ test('zoomed in, right: rows never overlap, and the open item keeps its place wh
     }
     expect(slots.size).toBe(1);
   }
+});
+
+test('an item opens in place: nothing overlaps and the order stays', () => {
+  for (let count = 1; count <= 14; count += 1)
+    for (let index = 0; index < count; index += 1) {
+      const zoomed = zoomRightRows(count - 1, count);
+      for (const [side, top] of [[panelRows(titles(count - 1, 1)), SLOT.top], [zoomed, zoomed.slotTop]] as const) {
+        const { slotTop, rows } = openInPlace(side, top, index);
+        expect(problems([slotBox(slotTop), ...rightBoxes(rows, side.hidden, side.moreY)])).toEqual([]);
+        expect(rows.filter((row) => row.y < slotTop)).toHaveLength(Math.min(index, rows.length));
+      }
+    }
 });
 
 test('zoomed in, left: up to 60 rows never overlap, stay left of the ball, and 12 show as 11 and a count', () => {

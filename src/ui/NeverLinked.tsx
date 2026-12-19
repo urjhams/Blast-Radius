@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { Decision, Item, Letter, Sentence } from '../shared/types';
 import { evidenceFor, whereFrom } from './items';
-import { PANEL, SLOT, gapFor, panelRows, zoomRightRows, type Place, type Point } from './layout';
+import { PANEL, SLOT, gapFor, openInPlace, panelRows, zoomRightRows, type Place, type Point } from './layout';
 import { Marker } from './marks';
 import type { Answer } from './useAnalysis';
 
@@ -9,8 +9,9 @@ interface Props {
   decision: Decision;
   sentences: Sentence[];
   places: Place[];
-  /** Still to answer, the open one first. */
+  /** Still to answer, in a fixed order. */
   items: Item[];
+  open: Item | undefined;
   /** Everything AI found here, answered or not. */
   found: Item[];
   picked: Letter | null;
@@ -25,11 +26,12 @@ interface Props {
 /** The right side of the map: a panel on the first screen, the right half when zoomed in. */
 export function NeverLinked(props: Props) {
   const { decision, sentences, places, items, found, picked, checking, previewing } = props;
-  const [open, ...closed] = items;
+  const { open } = props;
+  const closed = items.filter((item) => item !== open);
   const zoomed = zoomRightRows(closed.length, found.length);
   const panel = panelRows(closed.map((item) => item.title));
-  const { rows, hidden, moreY } = picked ? zoomed : panel;
-  const slotTop = picked ? zoomed.slotTop : SLOT.top;
+  const { hidden, moreY } = picked ? zoomed : panel;
+  const { slotTop, rows } = openInPlace(picked ? zoomed : panel, picked ? zoomed.slotTop : SLOT.top, open ? items.indexOf(open) : 0);
   const evidence = open && evidenceFor(open, picked);
   const heading = open
     ? `Never linked, ${items.length}`
@@ -68,7 +70,7 @@ export function NeverLinked(props: Props) {
       )}
       {open && (
         <div className={previewing ? 'open-item previewing' : 'open-item'} style={{ transform: `translateY(${slotTop}px)` }}>
-          <span className="arrive" style={arrival(open, SLOT.top + SLOT.markerDrop)}>
+          <span className="arrive" style={arrival(open, slotTop + SLOT.markerDrop)}>
             <Marker item={open} />
           </span>
           <div className="name open-text" key={open.id}>

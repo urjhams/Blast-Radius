@@ -12,6 +12,8 @@ import {
   cameraOut,
   glowRadius,
   hotRadius,
+  openInPlace,
+  panelRows,
   placesFor,
   throughCamera,
   zoomLeftRows,
@@ -38,7 +40,8 @@ interface Props {
   onPick: (letter: Letter | null) => void;
   onOpen: (item: Item) => void;
   onDetail: (item: Item) => void;
-  onAnswer: (item: Item, answer: Answer) => void;
+  /** `thenOpen` is the item that takes the place of the answered one. */
+  onAnswer: (item: Item, answer: Answer, thenOpen?: string) => void;
   onMore: (filter: Filter) => void;
 }
 
@@ -57,7 +60,9 @@ export function Stage(props: Props) {
 
   const toAnswer = byUrgency(items.filter((item) => isNeverLinked(item) && (!picked || reliesOn(item, picked))));
   const open = toAnswer.find((item) => item.id === openId) ?? toAnswer[0];
-  const openFirst = open ? [open, ...toAnswer.filter((item) => item !== open)] : [];
+  const openAt = open ? toAnswer.indexOf(open) : 0;
+  const closed = toAnswer.filter((item) => item !== open);
+  const slotY = openInPlace(panelRows(closed.map((item) => item.title)), SLOT.top, openAt).slotTop + SLOT.markerDrop;
   const linked = items.filter((item) => !isNeverLinked(item));
   const unplaced = items.filter((item) => item.evidence.length === 0);
   const gap = open && gapOf(open, found, sentences, places);
@@ -100,7 +105,7 @@ export function Stage(props: Props) {
             <g className="thread" key={open.id}>
               <circle className="gap" cx={gap.x} cy={gap.y} r="7" />
               <path
-                d={`M${gap.x + 8} ${gap.y}C${(gap.x + SLOT.markerX) / 2 + 40} ${gap.y} ${(gap.x + SLOT.markerX) / 2 + 20} ${SLOT.top + SLOT.markerDrop} ${SLOT.markerX - 13} ${SLOT.top + SLOT.markerDrop}`}
+                d={`M${gap.x + 8} ${gap.y}C${(gap.x + SLOT.markerX) / 2 + 40} ${gap.y} ${(gap.x + SLOT.markerX) / 2 + 20} ${slotY} ${SLOT.markerX - 13} ${slotY}`}
               />
             </g>
           )}
@@ -119,7 +124,7 @@ export function Stage(props: Props) {
         {found.map((item) => {
           const at = item.answer === 'linked' && gapOf(item, found, sentences, places);
           if (!at) return null;
-          const from = cssVars({ '--from-x': `${SLOT.markerX - at.x}px`, '--from-y': `${SLOT.top + SLOT.markerDrop - at.y}px` });
+          const from = cssVars({ '--from-x': `${SLOT.markerX - at.x}px`, '--from-y': `${slotY - at.y}px` });
           return (
             <span key={item.id} className={item.id === justLinked ? 'in-glow fly' : 'in-glow'} style={{ left: at.x, top: at.y, ...from }}>
               <Marker item={item} />
@@ -136,7 +141,9 @@ export function Stage(props: Props) {
           leaving={!picked}
           result={result}
           linked={byUrgency(linked.filter((item) => reliesOn(item, closeUp)))}
-          toAnswer={picked ? openFirst : []}
+          open={picked ? open : undefined}
+          openAt={openAt}
+          closed={picked ? closed : []}
           foundHere={found.filter((item) => reliesOn(item, closeUp)).length}
           lit={changing !== null}
           play={play}
@@ -150,7 +157,8 @@ export function Stage(props: Props) {
         const at = places[i]!;
         const isPicked = s.id === picked;
         const to = isPicked ? ZOOM : camera ? throughCamera(at, camera) : at;
-        const scale = isPicked ? ZOOM.ballRadius / BALL_RADIUS : camera ? ZOOM.scale : 1;
+        // Drawn at its largest size and scaled down, because Safari blurs what is scaled up.
+        const scale = isPicked ? 1 : ((camera ? ZOOM.scale : 1) * BALL_RADIUS) / ZOOM.ballRadius;
         return (
           <button
             key={s.id}
@@ -200,14 +208,15 @@ export function Stage(props: Props) {
         decision={decision}
         sentences={sentences}
         places={places}
-        items={openFirst}
+        items={toAnswer}
+        open={open}
         found={picked ? found.filter((item) => reliesOn(item, picked)) : found}
         picked={picked}
         checking={checking}
         previewing={changing !== null}
         onOpen={props.onOpen}
         onDetail={props.onDetail}
-        onAnswer={props.onAnswer}
+        onAnswer={(item, answer) => props.onAnswer(item, answer, (toAnswer[openAt + 1] ?? toAnswer[openAt - 1])?.id)}
         onMore={() => props.onMore('never')}
       />
 
@@ -226,7 +235,9 @@ interface CloseUpProps {
   leaving: boolean;
   result: Result;
   linked: Item[];
-  toAnswer: Item[];
+  open: Item | undefined;
+  openAt: number;
+  closed: Item[];
   foundHere: number;
   lit: boolean;
   play: number;
@@ -235,14 +246,15 @@ interface CloseUpProps {
 }
 
 /** What one sentence looks like from close by: linked items on the left, lines to both sides. */
-function CloseUp({ letter, away, leaving, result, linked, toAnswer, foundHere, lit, play, onDetail, onMore }: CloseUpProps) {
+function CloseUp({ letter, away, leaving, result, linked, open, openAt, closed, foundHere, lit, play, onDetail, onMore }: CloseUpProps) {
   const { rows, hidden, moreY } = zoomLeftRows(linked.map((item) => item.title));
-  const right = zoomRightRows(toAnswer.length - 1, foundHere);
+  const zoomed = zoomRightRows(closed.length, foundHere);
+  const right = openInPlace(zoomed, zoomed.slotTop, openAt);
   const left = ZOOM.x - ZOOM.ballRadius;
   const start = ZOOM.x + ZOOM.ballRadius;
   const lines = [
-    ...toAnswer.slice(0, right.rows.length + 1).map((item, i) => {
-      const y = (i === 0 ? right.slotTop : right.rows[i - 1]!.y) + SLOT.markerDrop;
+    ...[...(open ? [{ item: open, top: right.slotTop }] : []), ...right.rows.map((row, i) => ({ item: closed[i]!, top: row.y }))].map(({ item, top }) => {
+      const y = top + SLOT.markerDrop;
       return { item, d: `M${start} ${ZOOM.y}C${start + 34} ${ZOOM.y} ${start + 8} ${y} ${SLOT.markerX - 13} ${y}`, dashed: true };
     }),
     ...rows.map((row, i) => {

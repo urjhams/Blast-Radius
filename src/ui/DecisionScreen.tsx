@@ -17,7 +17,7 @@ const watchNarrow = (changed: () => void) => {
   return () => narrowScreen.removeEventListener('change', changed);
 };
 
-/** The next item takes the place of an answered one, so the second half of a double press would answer it too. */
+/** Answering or opening an item moves buttons under the pointer, so the second half of a double press must not count. */
 const DOUBLE_PRESS = 500;
 
 export type TicketOutcome = NonNullable<Extract<Awaited<ReturnType<Calls['post']>>, { ok: true }>['data']['followUp']>;
@@ -48,7 +48,12 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const [posted, setPosted] = useState<Record<string, PostOutcome>>({});
   const [tickets, setTickets] = useState<Record<string, TicketOutcome>>({});
   const [posting, setPosting] = useState(false);
-  const answeredAt = useRef(-DOUBLE_PRESS);
+  const movedAt = useRef(-DOUBLE_PRESS);
+  const isDoublePress = () => {
+    if (performance.now() - movedAt.current < DOUBLE_PRESS) return true;
+    movedAt.current = performance.now();
+    return false;
+  };
 
   const shown = result?.items.filter(isShown) ?? [];
   const inScope = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
@@ -105,14 +110,13 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     setDetailId(item?.id ?? null);
   }
 
-  async function answer(item: Item, next: Answer) {
+  async function answer(item: Item, next: Answer, thenOpen: string | null = null) {
     if (next === 'undo') {
       setOpenId(item.id);
       focusNext.current = () => document.getElementById('link-it') ?? document.querySelector<HTMLElement>('[data-link-it]');
       setNote({ text: `${item.key} is back.` });
     } else {
-      if (performance.now() - answeredAt.current < DOUBLE_PRESS) return;
-      answeredAt.current = performance.now();
+      if (isDoublePress()) return;
       const inList = [...document.querySelectorAll('[data-link-it]')];
       const at = inList.findIndex((button) => button.closest('li')?.contains(document.activeElement));
       focusNext.current = () => {
@@ -121,7 +125,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
           ? (left[Math.min(Math.max(at, 0), left.length - 1)] ?? document.getElementById('list-title'))
           : (document.getElementById('link-it') ?? document.getElementById('never-linked-title'));
       };
-      setOpenId(null);
+      setOpenId(thenOpen);
       setDetailId(null);
       setJustLinked(next === 'link' ? item.id : null);
       setNote({
@@ -223,6 +227,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         arriving={arriving}
         onPick={pick}
         onOpen={(item) => {
+          if (isDoublePress()) return;
           setOpenId(item.id);
           focusOn('link-it');
         }}

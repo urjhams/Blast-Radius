@@ -113,6 +113,16 @@ export function zoomRightRows(closed: number, foundInTotal: number) {
   return { slotTop, rows, roomy, hidden, moreY: top + shown * step };
 }
 
+/** Opens the item at `index` where it stands: the ones above it move up against the slot's place, and the slot follows them. */
+export function openInPlace({ rows, moreY }: { rows: Row[]; moreY: number }, slotTop: number, index: number) {
+  const first = rows[0]?.y ?? 0;
+  const at = Math.min(index, rows.length);
+  return {
+    slotTop: at === 0 ? slotTop : slotTop + (rows[at]?.y ?? moreY) - first,
+    rows: rows.map((row, i) => (i < at ? { ...row, y: row.y - first + slotTop } : row)),
+  };
+}
+
 /** Linked items of one sentence. `x` is the marker, on a slight arc around the ball. */
 export function zoomLeftRows(titles: string[]) {
   const shown = titles.length >= 12 ? 11 : titles.length;

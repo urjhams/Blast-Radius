@@ -577,11 +577,11 @@ button:focus-visible .title {
 
 .ball,
 .core {
-  left: -27px;
-  top: -27px;
-  width: 54px;
-  height: 54px;
-  padding: 4px;
+  left: -56px;
+  top: -56px;
+  width: 112px;
+  height: 112px;
+  padding: 8px;
   border-radius: 50%;
   transition:
     transform var(--camera) var(--ease),
@@ -593,13 +593,18 @@ button:focus-visible .title {
   top: -34px;
   width: 68px;
   height: 68px;
+  padding: 4px;
 }
 .core:disabled {
   cursor: default;
 }
+.ball:focus-visible {
+  outline-width: 4px;
+  outline-offset: 6px;
+}
 .ball:hover,
 .core:enabled:hover {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 34%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 34%, transparent);
 }
 .ball.gone {
   opacity: 0;
@@ -613,13 +618,17 @@ button:focus-visible .title {
   height: 100%;
   border-radius: 50%;
   background: var(--disc);
-  font-size: 13px;
-  line-height: 14px;
+  font-size: 27px;
+  line-height: 29px;
   font-weight: 500;
 }
 .ball-face strong {
-  font-size: 19px;
-  line-height: 18px;
+  font-size: 39px;
+  line-height: 37px;
+}
+.core .ball-face {
+  font-size: 13px;
+  line-height: 14px;
 }
 .core .ball-face strong {
   font-size: 24px;

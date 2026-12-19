@@ -270,6 +270,29 @@ const scenarios = {
     await leave(page, 'list');
   },
 
+  async 'opening in place'(open) {
+    const order = "[...document.querySelectorAll('.never-linked .title')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => e.textContent)";
+    for (const letter of [null, 'B']) {
+      const page = await visit(open, '');
+      if (letter) await page.click(`.sentence-button >> ${letter}`);
+      await page.settle();
+      const before = await page.run(order);
+      await new Promise((done) => setTimeout(done, 520));
+      // A real double press: the second one hits whatever is under the pointer by then.
+      await page.run("(() => { const b = document.querySelectorAll('.never-linked li button')[1].getBoundingClientRect(); const x = b.left + 60, y = b.top + 12; const press = () => document.elementFromPoint(x, y)?.closest('button')?.click(); press(); setTimeout(press, 350); return 0; })()");
+      await new Promise((done) => setTimeout(done, 500));
+      await page.settle();
+      check(`the third item opens and stays open, ${letter}`, await page.run(text('.open-text .title')), before[2]);
+      check(`nothing changes place, ${letter}`, await page.run(order), before);
+      check(`a double press on an item links nothing, ${letter}`, await page.run("document.querySelector('.note')?.textContent ?? ''"), '');
+      check(`open in place, what it looks like, ${letter}`, await page.run(AUDIT), CLEAN);
+      await page.click('#link-it');
+      await page.settle();
+      check(`then the next one opens, ${letter}`, await page.run(text('.open-text .title')), before[3] ?? before[1]);
+      await leave(page, `in place ${letter}`);
+    }
+  },
+
   async 'mishaps'(open) {
     const page = await visit(open, '');
     const never = "document.querySelector('.filters button:nth-child(3) strong').textContent";
