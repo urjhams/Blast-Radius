@@ -22,7 +22,7 @@ export const passes = (item: Item, filter: Filter) =>
 
 /** The map as text: same items, same actions. An item shows under every sentence it relies on, with that quote. */
 export function ItemList({ result, checking, picked, filter, onAllItems, onDetail, onAnswer }: Props) {
-  const items = byUrgency(result.items.filter((item) => isShown(item) && passes(item, filter)));
+  const items = byUrgency(result.items.filter((item) => isShown(item) && passes(item, filter) && (!picked || reliesOn(item, picked))));
   const groups = result.sentences
     .filter((s) => !picked || s.id === picked)
     .map((sentence) => ({ sentence, items: items.filter((item) => reliesOn(item, sentence.id)) }))

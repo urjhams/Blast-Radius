@@ -110,6 +110,7 @@ export function createFakeCalls(params: URLSearchParams): Calls {
       await wait(350);
       const item = full.items.find(({ id }) => id === itemId);
       if (!item) return fail('bad_input');
+      if (state === 'undofails' && answer === 'undo') return fail('unknown');
       answers.set(itemId, answer === 'undo' ? null : answer === 'link' ? 'linked' : 'not_related');
       return ok({ ...item, answer: answers.get(itemId) ?? null });
     },

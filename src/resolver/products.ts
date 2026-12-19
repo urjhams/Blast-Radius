@@ -26,10 +26,11 @@ export interface Products {
   };
 }
 
+/** Jira answers 415 to a DELETE without a content type, even though it has no body. */
 async function send(product: 'requestJira' | 'requestConfluence', path: Route, change?: Change) {
   const response = await asUser()[product](path, {
     method: change?.method ?? 'GET',
-    headers: { Accept: 'application/json', ...(change?.body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Accept: 'application/json', ...(change ? { 'Content-Type': 'application/json' } : {}) },
     ...(change?.body ? { body: JSON.stringify(change.body) } : {}),
   });
   if (!response.ok) throw new RequestFailed(response.status);

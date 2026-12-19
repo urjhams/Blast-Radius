@@ -73,7 +73,11 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   };
   const within = (selector: string) => document.activeElement?.closest(selector) != null;
 
+  /** A message without an Undo button is old news after the next step. */
+  const dropNote = () => setNote((old) => (old?.undo ? old : null));
+
   function show(next: 'map' | 'list', nextFilter: Filter = null) {
+    dropNote();
     setChosenView(next);
     setFilter(nextFilter);
     setReviewing(false);
@@ -87,6 +91,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
 
   function pick(letter: Letter | null) {
     if (!letter && picked && within('.stage')) focusOn(`ball-${picked}`);
+    dropNote();
     setPicked(letter);
     setChanging(null);
     setDetailId(null);
@@ -94,6 +99,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   }
 
   function change(next: Change) {
+    dropNote();
     if (next === 'all') setPicked(null);
     setChanging(next);
     setPlay(play + 1);
@@ -134,7 +140,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       });
     }
     if (await analysis.answer(item, next)) return;
-    setNote({ text: `${item.key} could not be saved, so nothing changed in Jira. Try again.` });
+    setNote({ text: `${item.key} could not be saved, so nothing changed in Jira. Try again.`, undo: next === 'undo' ? item : undefined });
   }
 
   function closeReview() {
@@ -252,6 +258,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       detail={detail}
       note={note}
       reviewing={reviewing}
+      isPosted={(item) => posted[postedKey(item.id)]?.ok === true}
       onAnswer={answer}
       onDetail={showDetail}
       onDraft={() => {
@@ -287,10 +294,10 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         <div className="views">
           {result && (
             <div role="group" aria-label="View">
-              <button type="button" aria-pressed={view === 'map'} onClick={() => show('map')}>
+              <button type="button" aria-pressed={view === 'map' && !reviewing} onClick={() => show('map')}>
                 Map
               </button>
-              <button type="button" aria-pressed={view === 'list'} onClick={() => show('list')}>
+              <button type="button" aria-pressed={view === 'list' && !reviewing} onClick={() => show('list')}>
                 List
               </button>
             </div>

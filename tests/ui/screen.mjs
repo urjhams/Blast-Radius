@@ -312,6 +312,8 @@ const scenarios = {
     await new Promise((done) => setTimeout(done, 1200));
     await page.click('.sentence-button >> B');
     await page.click('.sentence-actions button');
+    await page.until("document.querySelector('#draft')");
+    check('posted comments are not drafted again', await page.run(text('#draft')), 'See the posted comments');
     await page.click('#draft');
     check('leaving while posting does not offer the same posts again', await page.run(`[${total('.review .primary')}, ${total('.outcome a')}]`), [0, 5]);
     await leave(page, 'mishaps');
@@ -324,6 +326,16 @@ const scenarios = {
     await lost.until("document.querySelector('.review-foot [role=status]').textContent.includes('may be')");
     check('a lost reply does not claim that nothing was posted', await lost.run("document.querySelector('.review-foot').textContent.includes('Nothing was posted')"), false);
     await leave(lost, 'post lost');
+
+    const refused = await visit(open, '?state=undofails');
+    await refused.until("document.querySelector('.checked-on') && document.querySelector('#link-it')");
+    await refused.settle();
+    await refused.click('#link-it');
+    await refused.until("document.querySelector('#undo')");
+    await refused.click('#undo');
+    await refused.until("document.querySelector('.note').textContent.includes('could not be saved')");
+    check('a failed undo can be tried again', await refused.run(total('#undo')), 1);
+    await leave(refused, 'undo fails');
 
     const dead = await visit(open, '?state=deadrun');
     await dead.until("document.querySelector('.problem')");

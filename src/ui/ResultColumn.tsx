@@ -17,6 +17,7 @@ interface Props {
   detail: Item | null;
   note: { text: string; undo?: Item } | null;
   reviewing: boolean;
+  isPosted: (item: Item) => boolean;
   onAnswer: (item: Item, answer: Answer) => void;
   onDetail: (item: Item | null) => void;
   onDraft: () => void;
@@ -107,11 +108,12 @@ function Progress({ text, share }: { text: string; share: number }) {
 }
 
 /** Who to tell, about what, and the quote that proves it. */
-function Plan({ decision, result, changing, reviewing, onDetail, onDraft, onAffectedList }: Props) {
+function Plan({ decision, result, changing, reviewing, isPosted, onDetail, onDraft, onAffectedList }: Props) {
   const letter = changing === 'all' ? null : changing;
   const affected = byUrgency(affectedBy(result, changing));
   const neverLinked = affected.filter(isNeverLinked).length;
   const tickets = affected.filter((item) => item.kind === 'jira').length;
+  const toDraft = affected.filter((item) => item.kind === 'jira' && !isPosted(item)).length;
   const pages = affected.length - tickets;
   return (
     <div className="plan">
@@ -126,7 +128,7 @@ function Plan({ decision, result, changing, reviewing, onDetail, onDraft, onAffe
       </p>
       {tickets > 0 && !reviewing && (
         <button type="button" id="draft" className="button primary" onClick={onDraft}>
-          Draft {count(tickets, 'comment')}
+          {toDraft > 0 ? `Draft ${count(toDraft, 'comment')}` : 'See the posted comments'}
         </button>
       )}
       {pages > 0 && <p className="where">{count(pages, 'page')} in this plan. Comments go to Jira tickets only.</p>}
