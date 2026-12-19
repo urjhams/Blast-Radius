@@ -10,7 +10,7 @@ const item = (key: string) => items.find((one) => one.key === key)!;
 test('never linked comes first, then affected, then needs review', () => {
   const sorted = byUrgency(items);
   expect(sorted.slice(0, 5).map((one) => one.key)).toEqual(['OPS-19', 'LED-22', 'PAY-66', 'OPS-33', 'DATA-9']);
-  expect(sorted.slice(5).map((one) => one.impact)).toEqual([...Array(22).fill('affected'), ...Array(13).fill('review')]);
+  expect(sorted.slice(5).map((one) => one.impact)).toEqual([...Array(24).fill('affected'), ...Array(11).fill('review')]);
 });
 
 test('ruled out items are gone, and a found item waits until it is checked', () => {
@@ -23,13 +23,13 @@ test('ruled out items are gone, and a found item waits until it is checked', () 
 });
 
 test('an item shows the quote that belongs to the sentence', () => {
-  expect(evidenceFor(item('LED-22'), 'C')?.quote).toBe('Rebuild the ledger from 13 months of events.');
+  expect(evidenceFor(item('LED-22'), 'C')?.quote).toBe('The rebuild needs a full year of history to start from.');
   expect(evidenceFor(item('LED-22'), null)?.sentence).toBe('B');
 });
 
 test('a comment holds the title, the sentence, the quote and the reason', () => {
   const text = commentText(decision, sentences, 'B', item('LED-22'));
-  for (const part of [decision.title, sentences[1]!.text, 'Lag comes from the polling interval.', item('LED-22').reason, decision.url])
+  for (const part of [decision.title, sentences[1]!.text, 'Balances show up late because we only look for new work every few seconds.', item('LED-22').reason, decision.url])
     expect(text).toContain(part);
   expect(text.length).toBeLessThan(500);
 });

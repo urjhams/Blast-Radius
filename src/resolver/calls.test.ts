@@ -314,6 +314,7 @@ test('the sample is created, opens with the saved answer, can be checked live, a
   expect(await get('answer', { pageId: id, itemId: unlinked.id, answer: 'link' })).toMatchObject({ answer: 'linked' });
   await get('answer', { pageId: id, itemId: unlinked.id, answer: 'undo' });
 
+  site.scout = ({ tickets }) => tickets.map(({ ticket }) => ticket);
   const live = (await get('start', { pageId: id })).result.items.filter(({ title }) => SAMPLE_ITEMS.some((item) => title.startsWith(item.title)));
   expect(live).toHaveLength(40);
   for (const item of live) {
@@ -328,6 +329,7 @@ test('the sample is created, opens with the saved answer, can be checked live, a
 });
 
 test('the log holds verdicts for the sample only, never for tickets of the site', async () => {
+  site.scout = ({ tickets }) => tickets.map(({ ticket }) => ticket);
   await get('createSample', { projectId: '10', spaceId: '20' });
   const { decisions } = await get('home');
   const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

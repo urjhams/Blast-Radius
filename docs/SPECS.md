@@ -197,7 +197,7 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 
 ## Sample decision
 
-ADR-012, "Postgres for the event store", four sentences. 40 items in one Jira project the judge picks and the current space: 35 linked, 5 never linked, 27 affected, 13 to review in the recorded answer. Everything carries the label `blast-radius-sample`. Invented owners are stored as a property and shown with "sample" beside them, because the app cannot create people.
+ADR-012, "Postgres for the event store", four sentences. 40 items in one Jira project the judge picks and the current space: 35 linked, 5 never linked, 28 affected, 12 to review in the recorded answer. The 5 never linked tickets hold none of the decision's keywords, so only their meaning gives them away. Everything carries the label `blast-radius-sample`. Invented owners are stored as a property and shown with "sample" beside them, because the app cannot create people.
 
 ## How we know it works
 
@@ -215,6 +215,7 @@ ADR-012, "Postgres for the event store", four sentences. 40 items in one Jira pr
 | Graph scopes block installation for a normal site admin | Keep the graph if the install works on a clean site, otherwise read links from the page body |
 | AI slower than 25 s per batch | Batches of 4. Still slow: move to the Forge queue with a longer limit |
 | Haiku misses the 17 of 20 bar | It did: 22 of 40 on 19 December 2026. Now `claude-sonnet-5-5`, about four times the price. Sonnet found all 40 and agreed on the impact of 28. We then read the 12 others again with one rule, work that stops being right is affected, and 9 of our own labels were wrong: 37 of 40. Those labels were corrected after seeing the answers, so this is not an independent score. Two runs differed on 3 items |
+| AI only sees tickets that share a keyword | It now also looks through recent tickets. In the live run on 19 December 2026 it picked the 5 forgotten ones out of 11 without a keyword, and none of the other 6. That is a small test on tickets we wrote, not a measure for a real site |
 | Rules page not read by us, the site blocks automated reading | The builder reads it before submitting |
 
 Facts about Forge were read on 2026-12-19 at developer.atlassian.com: LLM reference, models, pricing and limits, curated queries, app compatibility, invocation limits, content byline item.

@@ -28,7 +28,7 @@ const positions = SAMPLE_ITEMS.map((_, i) => i);
 const ticketPositions = positions.filter((i) => SAMPLE_ITEMS[i]!.kind === 'jira');
 const pagePositions = positions.filter((i) => SAMPLE_ITEMS[i]!.kind === 'page');
 
-// Gives the search for tickets nobody linked the same words a real ticket would have.
+// Background for the linked items. The ones nobody linked go without it, so nothing but their meaning gives them away.
 const CONTEXT: Partial<Record<Letter, string>> = {
   A: 'Our events live in Postgres today.',
   B: 'Consumers are woken up with LISTEN/NOTIFY.',
@@ -36,7 +36,7 @@ const CONTEXT: Partial<Record<Letter, string>> = {
   D: 'Event payloads are JSONB.',
 };
 const lines = (i: number): string[] => [
-  CONTEXT[SAMPLE_TEXTS[i]!.about]!,
+  ...(SAMPLE_ITEMS[i]!.source === 'linked' ? [CONTEXT[SAMPLE_TEXTS[i]!.about]!] : []),
   ...SAMPLE_TEXTS[i]!.lines,
   'Sample data, made by Blast Radius.',
 ];
@@ -283,6 +283,8 @@ async function removeRecorded(visit: Visit) {
 export async function savedSampleAnswer(visit: Visit, pageId: string): Promise<Result | null> {
   const sample = await readSample(visit);
   if (!sample?.done || sample.page?.id !== pageId) return null;
+  // A recording of an older text proves nothing. The page is then checked live.
+  if (!SAMPLE_ITEMS.every(({ evidence }, i) => evidence.every(({ quote }) => lines(i).join('\n').includes(quote)))) return null;
   const { origin } = new URL(sample.page.url);
   const [tickets, pages] = await Promise.all([
     readTickets(visit, Object.values(sample.tickets).map(({ id }) => id)).catch((error) => {
