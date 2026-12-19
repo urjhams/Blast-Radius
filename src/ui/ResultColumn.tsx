@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import type { Decision, Item, Letter, Result } from '../shared/types';
 import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, ownersText, reliesOn, passes, stateWord, whereFrom, type Filter } from './items';
 import { Bar, Link, Marker } from './marks';
+import { Soft, useGlide } from './motion';
 import type { Change } from './Stage';
 import type { Answer, Problem } from './useAnalysis';
 import { PROBLEMS } from './words';
@@ -33,10 +35,14 @@ const PLAN_ROWS = 6;
 export function ResultColumn(props: Props) {
   const { note, detail, changing, open } = props;
   const summary = !detail && !changing;
+  const column = useRef<HTMLElement>(null);
+  useGlide(column);
+  // What the words on top are about. Counts that tick during a check are left out, they would never stand still.
+  const about = detail?.id ?? changing ?? [props.picked, props.filter, props.checking, open !== undefined, props.result.items.filter((item) => item.answer).length].join();
   return (
-    <section className={open ? 'result with-item' : 'result'} aria-label="Result">
-      {detail ? <ItemDetail {...props} item={detail} /> : changing ? <Plan {...props} /> : <Summary {...props} />}
-      <div role="status" className="note">
+    <section ref={column} className={open ? 'result with-item' : 'result'} aria-label="Result">
+      <Soft on={about}>{detail ? <ItemDetail {...props} item={detail} /> : changing ? <Plan {...props} /> : <Summary {...props} />}</Soft>
+      <div role="status" data-row="note" className="note">
         {note && <p>{note.text}</p>}
         {note?.undo && (
           <button type="button" id="undo" className="button" onClick={() => props.onAnswer(note.undo!, 'undo')}>
@@ -112,8 +118,8 @@ function Summary(props: Props) {
       {!checking && !picked && !open && found.length > 0 && (
         <p className="second">
           {found.some((item) => !item.answer)
-            ? 'Answer the forgotten items first. Then pick a sentence to see what changing it would cost.'
-            : 'Pick a sentence to see what changing it would cost.'}
+            ? 'Answer the never linked items first. Then pick a sentence to see what changing it would affect.'
+            : 'Pick a sentence to see what changing it would affect.'}
         </p>
       )}
     </>
@@ -127,13 +133,13 @@ function HowFar({ result, checking, picked }: Props) {
       {!checking && !picked && result.scanned !== undefined && result.scanned !== 0 && (
         <p className="second">
           {result.scanned === null
-            ? 'This time we could only find tickets by link or keyword. Check again to let AI look through the recent ones too.'
+            ? 'This time we only found tickets with a link or a keyword. Check again to let AI look through recent tickets too.'
             : `AI also looked through ${count(result.scanned, 'recent ticket')} with no link or keyword.`}
         </p>
       )}
       {!checking && result.found > result.checked && (
         <p className="second">
-          Checked {result.checked} of {result.found}. The other {result.found - result.checked} were not looked at.
+          Checked {result.checked} of {result.found}. The other {result.found - result.checked} were not checked.
         </p>
       )}
     </>
@@ -192,13 +198,13 @@ export const affectedBy = (result: Result, changing: Change) =>
 /** Only the words change from item to item. The buttons stay the same two, in the same place. */
 function ItemDetail({ decision, result, item, open, onAnswer, onDetail }: Props & { item: Item }) {
   return (
-    <div className="detail">
+    <div className="detail" data-row={item === open ? 'open' : undefined}>
       {item !== open && (
         <button type="button" id="detail-back" className="button" onClick={() => onDetail(null)}>
           Back
         </button>
       )}
-      <div className="words" key={`name ${item.id}`}>
+      <Soft className="words name" on={item === open ? item.id : ''}>
         <h2>{item.title}</h2>
         <p className="state">
           <Marker item={item} /> {stateWord(item)}
@@ -208,7 +214,7 @@ function ItemDetail({ decision, result, item, open, onAnswer, onDetail }: Props 
           {whereFrom(item, decision)}
           {item.status && `, ${item.status.toLowerCase()}`}
         </p>
-      </div>
+      </Soft>
       {isNeverLinked(item) && (
         <div className="answers" key="answers" role="group" aria-label={item.title}>
           <button type="button" id="link-it" className="button primary" onClick={() => onAnswer(item, 'link')}>
@@ -224,7 +230,7 @@ function ItemDetail({ decision, result, item, open, onAnswer, onDetail }: Props 
           Unlink
         </button>
       )}
-      <div className="words" key={`why ${item.id}`}>
+      <Soft className="words" on={item === open ? item.id : ''}>
         {item.reason && <p>{item.reason}</p>}
         {item.evidence.length > 0 && <h3>What it relies on</h3>}
         {item.evidence.map((e) => (
@@ -239,7 +245,7 @@ function ItemDetail({ decision, result, item, open, onAnswer, onDetail }: Props 
         <p>
           <Link url={item.url}>{item.kind === 'jira' ? `Open ${item.key} in Jira` : 'Open the page'}</Link>
         </p>
-      </div>
+      </Soft>
     </div>
   );
 }

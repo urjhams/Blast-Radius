@@ -77,7 +77,7 @@ export function Home() {
             ) : home.sample ? (
               <p>ADR-012, Postgres for the event store, with {count(home.sample.items, 'item')} in Jira and Confluence. All names in it are invented.</p>
             ) : (
-              <p>Try it without touching your own work. This creates one decision page and 40 tickets and pages with invented names, where you choose. You can remove them here.</p>
+              <p>Try it without touching your own work. This creates one decision page and 40 tickets and pages with invented names, in the Jira project and the Confluence space you choose. You can remove them here.</p>
             )}
             {confirming ? (
               <>

@@ -6,6 +6,7 @@ import {
   CORE,
   FRAME,
   LABEL,
+  MORE_HEIGHT,
   SLOT,
   STAGE,
   ZOOM,
@@ -49,6 +50,9 @@ interface Props {
   onOpen: (item: Item) => void;
   onDetail: (item: Item) => void;
   onMore: (filter: Filter) => void;
+  /** Items marked as not related. They leave the map, so this is the way back to them. */
+  notRelated: number;
+  onNotRelated: () => void;
 }
 
 export function Stage(props: Props) {
@@ -67,7 +71,7 @@ export function Stage(props: Props) {
   const openAt = open ? toAnswer.indexOf(open) : -1;
   const words = toAnswer.map((item) => ({ title: item.title, quote: evidenceFor(item, picked)?.quote ?? '' }));
   const foundHere = picked ? found.filter((item) => reliesOn(item, picked)) : found;
-  const panel = panelRows(words, openAt);
+  const panel = panelRows(words, openAt, props.notRelated > 0 ? MORE_HEIGHT : 0);
   const right = picked ? zoomRightRows(words, openAt, foundHere.length) : panel;
   const openY = (right.rows.find((row) => row.index === openAt)?.y ?? SLOT.top) + SLOT.markerDrop;
   const linked = items.filter((item) => !isNeverLinked(item));
@@ -129,7 +133,9 @@ export function Stage(props: Props) {
           const glow = glowRadius(own.filter((item) => !isNeverLinked(item)).length, at);
           return (
             <div key={s.id} className="topic" style={{ left: at.x - LABEL.width / 2, top: at.y + glow + LABEL.gap }}>
-              <strong>{s.topic}</strong>
+              <strong>
+                <i>{s.topic}</i>
+              </strong>
               <span>
                 {filter
                   ? `${own.filter((item) => passes(item, filter)).length} ${NOTE_WORDS[filter]}`
@@ -222,8 +228,8 @@ export function Stage(props: Props) {
       </button>
 
       <div className="caption" aria-hidden={picked !== null}>
-        <strong>Linked by people, {linked.length}</strong>
-        <p>Pick a sentence to zoom in</p>
+        <strong>Already linked, {linked.length}</strong>
+        <p>Pick a sentence to open it</p>
         {unplaced.length > 0 && !checking && (
           <button type="button" className="more" onClick={() => props.onMore(null)}>
             {unplaced.length} without a sentence, in the list
@@ -248,6 +254,11 @@ export function Stage(props: Props) {
         onOpen={props.onOpen}
         onMore={() => props.onMore('never')}
       />
+      {!picked && props.notRelated > 0 && (
+        <button type="button" className="more not-related" style={{ top: toAnswer.length > 0 ? panel.bottom : 250 }} onClick={props.onNotRelated}>
+          {props.notRelated} not related, in the list
+        </button>
+      )}
 
       {changing && (
         <div key={play} className="wave" style={picked ? { left: ZOOM.x, top: ZOOM.y } : { left: CORE.x, top: CORE.y }} />
@@ -310,7 +321,7 @@ function CloseUp({ letter, away, leaving, result, linked: all, filter, toAnswer,
             <path key={`${play} ${item.id}`} d={d} className="lit" style={delay(litOrder.indexOf(item.id))} />
           ))}
       </svg>
-      <h2 className="linked-title">Linked by people, {linked.length}</h2>
+      <h2 className="linked-title">Already linked, {linked.length}</h2>
       {linked.length === 0 && <p className="linked-empty">Nobody linked anything to this sentence.</p>}
       <ul>
         {rows.map((row, i) => {

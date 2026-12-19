@@ -37,7 +37,7 @@ export function NeverLinked(props: Props) {
         ? 'Looking for more'
         : found.length > 0
           ? 'Nothing left to link'
-          : 'Nothing was forgotten';
+          : 'Every item found is linked';
   const frame = rows.find((row) => items[row.index] === open);
 
   /** Where a marker flies in from: the gap in the glow of its sentence. */
@@ -98,7 +98,7 @@ export function NeverLinked(props: Props) {
                 <span className="name">
                   <span className="title">{item.title}</span>
                   <span className={picked && quote && !isOpen ? 'quote' : 'where'}>
-                    {picked && quote && !isOpen ? `“${quote}”` : whereFrom(item, decision) + (isUnsure(item) ? ', not sure' : '')}
+                    {picked && quote && !isOpen ? `“${quote}”` : whereFrom(item, decision) + (isUnsure(item) ? ', AI not sure' : '')}
                   </span>
                 </span>
               </button>

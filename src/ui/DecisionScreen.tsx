@@ -47,6 +47,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const [note, setNote] = useState<{ text: string; undo?: Item } | null>(null);
   const [justLinked, setJustLinked] = useState<string | null>(null);
   const [arriving, setArriving] = useState(true);
+  /** True once someone changed between the map and the list, so the next one slides in. */
+  const [entering, setEntering] = useState(false);
   // Kept here, so leaving the review while it posts loses nothing.
   const [posted, setPosted] = useState<Record<string, PostOutcome>>({});
   const [tickets, setTickets] = useState<Record<string, TicketOutcome>>({});
@@ -86,6 +88,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   function show(next: 'map' | 'list', nextFilter: Filter = filter) {
     dropNote();
     setChosenView(next);
+    if (next !== view) setEntering(true);
     setFilter(nextFilter);
     setDetailId(null);
     setReviewing(false);
@@ -153,7 +156,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       if (!passes({ ...item, answer: null }, filter)) setFilter(null);
       focusNext.current = () =>
         document.getElementById('link-it') ?? document.querySelector<HTMLElement>('[data-link-it]') ?? document.getElementById('list-title');
-      setNote({ text: item.answer === 'linked' ? `${item.key} is no longer linked.` : item.state === 'checked' ? `${item.key} is back.` : `${item.key} will be in the next check.` });
+      setNote({ text: item.answer === 'linked' ? `${item.key} is no longer linked.` : item.state === 'checked' ? `${item.key} is back.` : `${item.key} will be checked next time.` });
     } else {
       if (isDoublePress()) return;
       const inList = [...document.querySelectorAll('[data-link-it]')];
@@ -216,6 +219,8 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     return posted[postedKey(item)] ?? (before && { itemId: item.id, ok: true, url: before.url });
   };
 
+  const notRelated = result ? [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related').length : 0;
+
   const stage = !result ? (
     step === 'stopped' && problem ? (
       <Notice key="stage" code={problem.code} onTryAgain={analysis.open} />
@@ -261,7 +266,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       onAnswer={answer}
     />
   ) : (
-    <div key="stage" className="stage-scroll">
+    <div key="stage" className={entering ? 'stage-scroll entering' : 'stage-scroll'}>
       <Stage
         result={result}
         checking={checking}
@@ -280,6 +285,15 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         onOpen={openItem}
         onDetail={showDetail}
         onMore={showList}
+        notRelated={notRelated}
+        onNotRelated={() => {
+          showList(null);
+          focusNext.current = () => {
+            const title = document.getElementById('not-related-title');
+            title?.scrollIntoView({ block: 'center' });
+            return title;
+          };
+        }}
       />
     </div>
   );

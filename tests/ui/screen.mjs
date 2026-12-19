@@ -166,7 +166,7 @@ const scenarios = {
     }
     check('nothing left', await page.run(text('#never-linked-title')), 'Nothing left to link');
     check('focus after the last answer', await page.run(focused), 'never-linked-title');
-    check('linked count went up by 10', await page.run(text('.caption strong')), 'Linked by people, 56');
+    check('linked count went up by 10', await page.run(text('.caption strong')), 'Already linked, 56');
     check('10 linked items show in the glow', await page.run(total('.in-glow')), 10);
     check('after 14 answers', await page.run(AUDIT), CLEAN);
     await page.click('#undo');
@@ -187,6 +187,23 @@ const scenarios = {
     await out.settle();
     check('and can be brought back', await out.run(`[${total('section[aria-label="Not related"]')}, ${text('#list-title')}]`), [0, '40 items']);
     await leave(out, 'ruled out');
+
+    const several = await visit(open, '');
+    for (let i = 0; i < 3; i += 1) {
+      await several.click('.detail .button >> Not related');
+      await several.settle();
+      await new Promise((done) => setTimeout(done, 520));
+    }
+    check('the map says where the not related ones are', await several.run(text('.not-related')), '3 not related, in the list');
+    check('not related on the map, what it looks like', await several.run(AUDIT), CLEAN);
+    await several.click('.not-related');
+    check('the list slides in', await several.run("document.getAnimations().some((a) => a.animationName === 'enter')"));
+    await several.settle();
+    check('it leads to them', await several.run(`[document.activeElement.id, ${total('section[aria-label="Not related"] li')}]`), ['not-related-title', 3]);
+    await several.click('section[aria-label="Not related"] li:first-of-type button');
+    await several.settle();
+    check('any of them comes back, not only the latest', await several.run(`[${text('.note p')}, ${total('section[aria-label="Not related"] li')}]`), ['OPS-19 is back.', 2]);
+    await leave(several, 'several not related');
 
     const zoomed = await visit(open, '?items=120');
     await zoomed.click('#ball-A');
@@ -215,7 +232,7 @@ const scenarios = {
     await page.click('#ball-B');
     await page.settle();
     check('BH-008 zoomed in', await page.run(text('.result h2')), '12 items for sentence B, 9 affected.');
-    check('BH-008 left and right', await page.run(`[${text('.linked-title')}, ${text('#never-linked-title')}]`), ['Linked by people, 9', 'Never linked, 3']);
+    check('BH-008 left and right', await page.run(`[${text('.linked-title')}, ${text('#never-linked-title')}]`), ['Already linked, 9', 'Never linked, 3']);
     await page.key('Escape');
     await page.settle();
     check('BH-008 Escape goes back', await page.run(text('.result h2')), '40 items found, 28 affected.');
@@ -389,6 +406,12 @@ const scenarios = {
     await new Promise((done) => setTimeout(done, 700));
     await page.settle();
     check('unlinked, not the latest one, and a double press does not link it again', await page.run(`[${text('.note p')}, ${pill}, ${text('.never-linked li.open .title')}]`), ['OPS-19 is no longer linked.', '2 of 5 answered', 'Alert on events table bloat']);
+    await page.run("(document.querySelector('.sentence-button').click(), 0)");
+    check('old words fade out while the new ones come in', await page.run("new Promise((done) => requestAnimationFrame(() => done([document.querySelector('.result > .soft > .old-words').innerText.includes('40 items found'), document.querySelector('.result h2').innerText.includes('for sentence A')])))"), [true, true]);
+    await page.settle();
+    check('and are gone after', await page.run(total('.old-words > *')), 0);
+    await page.run("(document.querySelector('.sentence-button').click(), 0)");
+    await page.settle();
     await page.click('.views button >> List');
     await page.settle();
     await page.click('.list .row-state .button >> Unlink');
@@ -447,7 +470,7 @@ const scenarios = {
 
     const unsure = await visit(open, '?state=unsure');
     check('a guess has its own place', await unsure.run("document.querySelector('.filters').textContent.replace(/\\s+/g, ' ').trim()"), 'Affected 25Needs review 15Never linked 5AI not sure 3');
-    check('a guess comes last in the panel', await unsure.run("[...document.querySelectorAll('.never-linked li .where')].slice(-2).every((e) => e.textContent.endsWith(', not sure'))"));
+    check('a guess comes last in the panel', await unsure.run("[...document.querySelectorAll('.never-linked li .where')].slice(-2).every((e) => e.textContent.endsWith(', AI not sure'))"));
     check('a guess, what it looks like', await unsure.run(AUDIT), CLEAN);
     await unsure.run("(document.querySelector('.never-linked li:last-child button').click(), 0)");
     await unsure.settle();

@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useRef } from 'react';
 import type { Item, Letter, Result, Sentence } from '../shared/types';
 import { FILTER_WORDS, byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, stateWord, whereFrom, type Filter } from './items';
 import { Marker } from './marks';
+import { useGlide } from './motion';
 import type { Answer } from './useAnalysis';
 
 interface Props {
@@ -21,28 +22,11 @@ export function ItemList({ result, checking, picked, filter, onDetail, onAnswer 
     .map((sentence) => ({ sentence, items: items.filter((item) => reliesOn(item, sentence.id)) }))
     .filter((group) => group.items.length > 0);
   const unplaced = picked ? [] : items.filter((item) => item.evidence.length === 0);
-  const ruledOut = picked || filter ? [] : [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related');
+  const ruledOut = picked || (filter && filter !== 'never') ? [] : [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related');
   const twice = picked ? 0 : items.filter((item) => item.evidence.length > 1).length;
 
-  // Rows that stay glide to their new place, and the others fade in, so a filter reads as fewer rows and not as another page.
   const list = useRef<HTMLElement>(null);
-  const places = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    const before = places.current;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    places.current = new Map();
-    for (const row of list.current!.querySelectorAll<HTMLElement>('[data-row]')) {
-      const top = row.offsetTop;
-      const was = before.get(row.dataset.row!);
-      places.current.set(row.dataset.row!, top);
-      if (still || before.size === 0 || was === top) continue;
-      const far = was === undefined ? 0 : Math.max(-400, Math.min(400, was - top));
-      row.animate(was === undefined ? { opacity: [0, 1] } : { transform: [`translateY(${far}px)`, 'none'] }, {
-        duration: 280,
-        easing: 'cubic-bezier(0.25, 0.75, 0.15, 1)',
-      });
-    }
-  }, [filter, picked, result]);
+  useGlide(list);
 
   const row = (item: Item, sentence: Sentence | null) => {
     const quote = evidenceFor(item, sentence?.id ?? null)?.quote;
@@ -119,7 +103,9 @@ export function ItemList({ result, checking, picked, filter, onDetail, onAnswer 
       {items.length === 0 && <p>Nothing to show here.</p>}
       {ruledOut.length > 0 && (
         <section aria-label="Not related">
-          <h3>Marked as not related</h3>
+          <h3 id="not-related-title" tabIndex={-1}>
+            Marked as not related
+          </h3>
           <ul>
             {ruledOut.map((item) => (
               <li key={item.id}>

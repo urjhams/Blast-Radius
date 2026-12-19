@@ -433,12 +433,18 @@ button:focus-visible .title {
 .sentence-text {
   position: relative;
   display: block;
+  transition: color 280ms;
 }
 .quiet .sentence-text {
   color: var(--ink2);
 }
 .sentence-button:hover .sentence-text {
   color: var(--ink);
+}
+/* Above the rows below, which may still be gliding out of the way. */
+.sentence-actions {
+  position: relative;
+  z-index: 1;
 }
 .strike {
   position: absolute;
@@ -503,6 +509,15 @@ button:focus-visible .title {
 .stage-scroll {
   overflow-x: auto;
   max-width: 100%;
+}
+/* The list comes from the right and the map from the left, like their two buttons. */
+.stage-scroll.entering,
+.list {
+  --enter: -14px;
+  animation: enter var(--switch) var(--ease);
+}
+.list {
+  --enter: 14px;
 }
 .stage {
   position: relative;
@@ -623,9 +638,11 @@ button:focus-visible .title {
 .stage .dim {
   opacity: 0.4;
 }
+/* Dashed means never linked, here as in the close-up. */
 .thread {
   stroke: var(--ai);
   stroke-width: 1.8;
+  stroke-dasharray: 5 5;
   animation: appear 350ms ease-out both;
 }
 .arriving .thread {
@@ -649,15 +666,15 @@ button:focus-visible .title {
   text-align: center;
   color: var(--ink2);
 }
-/* Hides a line that passes behind the words. */
-.topic > * {
-  width: fit-content;
-  margin: 0 auto;
-  padding: 0 3px;
-  background: var(--circle);
-}
+/* Hides a line only where it passes behind the words themselves. */
+.topic i,
 .topic span {
-  display: block;
+  padding: 0 3px;
+  font-style: normal;
+  /* As high as a line, so it never cuts the letters of the line above. */
+  background: linear-gradient(var(--circle), var(--circle)) center / 100% 17px no-repeat;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 .topic strong {
   display: -webkit-box;
@@ -936,6 +953,11 @@ button:focus-visible .title {
 .never-linked li .where {
   -webkit-line-clamp: 1;
 }
+.not-related {
+  left: 584px;
+  z-index: 2;
+  color: var(--ink2);
+}
 .never-linked > .more {
   left: 0;
   top: 0;
@@ -1021,6 +1043,19 @@ button:focus-visible .title {
   animation: pop 320ms ease-out;
 }
 
+/* Words that change softly. The old ones lie over the new ones until they are gone. */
+.soft {
+  position: relative;
+}
+.old-words {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.old-words * {
+  animation: none !important;
+}
+
 /* Result */
 .result {
   min-width: 0;
@@ -1062,9 +1097,6 @@ button:focus-visible .title {
   margin-top: 18px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
-}
-.plan {
-  animation: appear 350ms ease-out 200ms both;
 }
 .plan ul,
 .plan > .button {
@@ -1128,13 +1160,12 @@ button:focus-visible .title {
   display: grid;
   gap: 10px;
   width: 100%;
-  animation: appear 180ms ease-out both;
 }
 .result .second + .second {
   margin-top: 12px;
 }
 /* Everything above the two buttons keeps its height, so they stay put from item to item. */
-.with-item > h2 {
+.with-item > .soft > h2 {
   min-height: 60px;
 }
 .with-item .progress {
@@ -1162,7 +1193,7 @@ button:focus-visible .title {
   font-size: 20px;
   line-height: 26px;
 }
-.with-item .detail .words:first-child .where {
+.with-item .detail .name .where {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1372,6 +1403,12 @@ textarea {
   border-top: 1px solid var(--line);
 }
 
+@keyframes enter {
+  from {
+    translate: var(--enter) 0;
+    opacity: 0;
+  }
+}
 @keyframes appear {
   from {
     opacity: 0;

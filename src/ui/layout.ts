@@ -74,7 +74,7 @@ export function linesNeeded(text: string, charactersPerLine: number, most = 2) {
   return Math.min(most, lines);
 }
 
-const MORE_HEIGHT = 44;
+export const MORE_HEIGHT = 44;
 
 export interface Words {
   title: string;
@@ -100,7 +100,7 @@ const shownRows = (items: Words[], openAt: number, most: number) =>
   items.map((_, i) => i).filter((i) => i === openAt || (openAt >= 0 && i > openAt ? i - 1 : i) < most);
 
 /** The panel shows at most six items, fewer when long names would push it off the stage. `openAt` is -1 when none is open. */
-export function panelRows(items: Words[], openAt: number) {
+export function panelRows(items: Words[], openAt: number, roomBelow = 0) {
   const closed = items.length - (openAt < 0 ? 0 : 1);
   for (let most = Math.min(openAt < 0 ? 6 : 5, closed); ; most -= 1) {
     let y = SLOT.top;
@@ -112,7 +112,7 @@ export function panelRows(items: Words[], openAt: number) {
     });
     const hidden = closed - most;
     const bottom = y + (hidden > 0 ? MORE_HEIGHT - 4 : 0);
-    if (bottom <= STAGE.height - 6 || most === 0) return { rows, hidden, moreY: y - 6, bottom };
+    if (bottom <= STAGE.height - 6 - roomBelow || most === 0) return { rows, hidden, moreY: y - 6, bottom };
   }
 }
 
