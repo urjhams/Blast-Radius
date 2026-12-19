@@ -296,6 +296,24 @@ test('the sample is created, opens with the saved answer, can be checked live, a
   expect((await get('home')).sample).toBeNull();
 });
 
+test('the log holds verdicts for the sample only, never for tickets of the site', async () => {
+  await get('createSample', { projectId: '10', spaceId: '20' });
+  const { decisions } = await get('home');
+  const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  try {
+    const { result } = await analyse(decisions[0]!.pageId);
+    expect(result.items.some(({ title }) => title === 'Alert on bloat')).toBe(true);
+    const lines = log.mock.calls.map((parts) => parts.join(' '));
+    expect(lines.filter((line) => line.startsWith('Sample verdict'))).toHaveLength(40);
+    expect(lines.join()).not.toContain('"Alert on bloat"');
+    log.mockClear();
+    await analyse();
+    expect(log.mock.calls.every(([first]) => first === 'Checked batch')).toBe(true);
+  } finally {
+    log.mockRestore();
+  }
+});
+
 test('a sample that was interrupted goes on without making anything twice', async () => {
   let left = 60;
   site.refuse = (request) => (request.startsWith('POST') && !/jql|bulkfetch/.test(request) && left-- <= 0 ? 500 : undefined);

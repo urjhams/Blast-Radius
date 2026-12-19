@@ -60,6 +60,21 @@ async function readShown(visit: Visit, pageId: string): Promise<{ decision: Deci
   return { decision, items: [...items.values()] };
 }
 
+/** Numbers for every check. The verdicts only for the app's own sample items: their text is invented, other tickets are private. */
+async function logCheck(visit: Visit, run: Run, n: number, answer: unknown, batch: Batch) {
+  console.log('Checked batch', n, Date.now() - visit.startedAt, 'ms', JSON.stringify((answer as { usage?: unknown } | null)?.usage ?? null));
+  if (!run.decision.isSample) return;
+  const sample = await readSample(visit);
+  const own = new Set([...Object.values(sample?.tickets ?? {}).map(({ id }) => 'jira:' + id), ...Object.values(sample?.pages ?? {}).map(({ id }) => 'page:' + id)]);
+  const title = (id: string) => run.items.find((item) => item.id === id)!.title;
+  for (const item of batch.items.filter(({ id }) => own.has(id))) {
+    const { source, state, impact, confidence, evidence, reason } = item;
+    console.log('Sample verdict', JSON.stringify({ title: item.title, source, state, impact, confidence, evidence, reason }));
+  }
+  for (const id of batch.dropped.filter((id) => own.has(id))) console.log('Sample verdict', JSON.stringify({ title: title(id), dropped: true }));
+  if (n === 0) console.log('Sample topics', JSON.stringify(batch.topics));
+}
+
 const usageKey = () => keys.usage(new Date().toISOString().slice(0, 10));
 
 async function open(visit: Visit, _input: Input, context: any): Promise<Data<'open'>> {
@@ -147,7 +162,8 @@ async function check(visit: Visit, input: Input): Promise<Data<'check'>> {
     // A second try needs enough time to finish.
     if (attempt === 2 && Date.now() - visit.startedAt > 11_000) break;
     await store.set(keys.calls(run.id, n), asked + attempt, KEPT_DAYS);
-    const answer = readAnswer(await askModel(visit, prompt), items.length, letters);
+    const raw = await askModel(visit, prompt);
+    const answer = readAnswer(raw, items.length, letters);
     if (!answer) continue;
     const judged = judgeBatch(items, texts, answer.verdicts, answer.topics);
     // Read again, because the same batch may have been checked while the model was thinking.
@@ -155,6 +171,7 @@ async function check(visit: Visit, input: Input): Promise<Data<'check'>> {
     const batch = stored ? mergeBatches(items, stored, judged) : judged;
     await store.set(keys.batch(run.id, n), batch, KEPT_DAYS);
     if (batch.items.every((item) => item.state === 'checked')) await store.delete(keys.texts(run.id, n));
+    await logCheck(visit, run, n, raw, batch).catch(ignore);
     return reply(batch);
   }
   throw new Problem('ai_failed', 'The AI did not answer. Try again.');

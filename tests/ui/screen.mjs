@@ -348,7 +348,7 @@ const scenarios = {
     await leave(first, 'first visit');
 
     const saved = await visit(open, '');
-    check('BH-004 date, label and check again', await saved.run(text('.checked-on')), 'Sample data with a saved AI answer from 19 December 2026 at 09:00. Check again with AI');
+    check('BH-004 date, label and check again', await saved.run(text('.checked-on')), 'Sample data with example answers. AI has not checked it yet. Check with AI');
     await leave(saved, 'saved');
 
     const limit = await visit(open, '?state=limit');
@@ -362,7 +362,7 @@ const scenarios = {
     await kept.click('.checked-on button');
     await kept.until("document.querySelector('.problem')");
     await kept.settle();
-    check('a failed new check keeps the earlier result', await kept.run(`[${text('.result h2')}, ${text('.checked-on .where')}]`), ['40 items rely on this decision.', 'Sample data with a saved AI answer from 19 December 2026 at 09:00.']);
+    check('a failed new check keeps the earlier result', await kept.run(`[${text('.result h2')}, ${text('.checked-on .where')}]`), ['40 items rely on this decision.', 'Sample data with example answers. AI has not checked it yet.']);
     await leave(kept, 'saved limit');
 
     const partial = await visit(open, '?state=partial');

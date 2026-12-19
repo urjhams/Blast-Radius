@@ -79,11 +79,12 @@ export function DecisionColumn({ decision, result, checking, picked, changing, o
       {result && !checking && (anyChecked || !anyUnchecked) && (
         <div className="checked-on">
           <p className="where">
-            {result.savedAnswer ? 'Sample data with a saved AI answer from ' : 'Checked with AI on '}
-            {dateAndTime.format(new Date(result.generatedAt))}.
+            {result.savedAnswer
+              ? 'Sample data with example answers. AI has not checked it yet.'
+              : `Checked with AI on ${dateAndTime.format(new Date(result.generatedAt))}.`}
           </p>
           <button type="button" className="text-button" onClick={onCheckAgain}>
-            {result.savedAnswer ? 'Check again with AI' : 'Check again'}
+            {result.savedAnswer ? 'Check with AI' : 'Check again'}
           </button>
         </div>
       )}

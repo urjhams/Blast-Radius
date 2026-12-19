@@ -82,7 +82,7 @@ Why not one graph query for everything: new apps can no longer send their own qu
 | One analysis of 40 items | about $0.02, an estimate until measured |
 | Our own cap | 20 fresh analyses per site per day |
 
-The sample decision opens with a saved AI answer, so judges can try the app without spending and it still works when the hourly limit is reached. "Check again with AI" runs it live.
+The sample decision opens with example answers until a real AI answer is recorded (PLAN, slice 9), so judges can try the app without spending and it still works when the hourly limit is reached. "Check again with AI" runs it live.
 
 ## Data contract
 
