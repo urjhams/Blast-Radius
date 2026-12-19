@@ -43,5 +43,7 @@ export const mentionsPageJql = (pageId: string): string =>
 export const remoteLinkJql = (globalIds: string[], jqlFunction: string): string =>
   'issue in ' + jqlFunction + '(' + globalIds.map(quoted).join(', ') + ') ORDER BY updated DESC';
 
+export const labelJql = (projectId: string, label: string): string => 'project = ' + projectId + ' AND labels = ' + quoted(label);
+
 export const pagesByTitleCql = (links: { title: string; space: string }[]): string =>
   'type = page and (' + links.map(({ title, space }) => '(title = ' + quoted(title) + ' and space = ' + quoted(space) + ')').join(' or ') + ')';

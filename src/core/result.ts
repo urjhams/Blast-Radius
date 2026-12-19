@@ -15,7 +15,9 @@ export interface Run {
 }
 export interface Batch {
   items: Item[];
+  /** Ids of items that do not count: judged not affected, or a candidate without a quote. */
   dropped: string[];
+  /** How many of the dropped ones were linked by people. */
   notAffected: number;
   topics: Pick<Sentence, 'id' | 'topic'>[];
 }
@@ -54,6 +56,19 @@ export function judgeBatch(items: Item[], texts: string[], verdicts: Map<number,
   return batch;
 }
 
+/** What was checked or dropped before stays. Only the rest comes from the newer answer. */
+export function mergeBatches(items: Item[], stored: Batch, newer: Batch): Batch {
+  const checked = new Map(stored.items.filter(({ state }) => state === 'checked').map((item) => [item.id, item]));
+  const dropped = new Set([...stored.dropped, ...newer.dropped.filter((id) => !checked.has(id))]);
+  const latest = new Map([...newer.items.map((item) => [item.id, item] as const), ...checked]);
+  return {
+    items: items.flatMap(({ id }) => (dropped.has(id) ? [] : (latest.get(id) ?? []))),
+    dropped: [...dropped],
+    notAffected: items.filter(({ id, source }) => source === 'linked' && dropped.has(id)).length,
+    topics: stored.topics.length ? stored.topics : newer.topics,
+  };
+}
+
 /** Only items AI found can be answered. */
 export const withAnswers = (items: Item[], answers: Answers): Item[] =>
   items.map((item) => ({ ...item, answer: item.source === 'found' ? (answers[item.id] ?? null) : null }));
@@ -62,11 +77,14 @@ export const withAnswers = (items: Item[], answers: Answers): Item[] =>
 export function joinResult(run: Run, batches: (Batch | undefined)[], answers: Answers, finished: boolean): Result {
   const items = batchesOf(run.items).flatMap((batch, n) => batches[n]?.items ?? (finished ? batch.map(notChecked) : batch));
   const topics = batches[0]?.topics ?? [];
+  const dropped = new Set(batches.flatMap((batch) => batch?.dropped ?? []));
+  const notAffectedKeys = run.items.filter(({ id, source }) => source === 'linked' && dropped.has(id)).map(({ key }) => key);
   return {
     decision: run.decision,
     sentences: run.sentences.map((sentence) => ({ ...sentence, ...topics.find((topic) => topic.id === sentence.id) })),
     items: withAnswers(items, answers),
     notAffected: batches.reduce((sum, batch) => sum + (batch?.notAffected ?? 0), 0),
+    notAffectedKeys,
     found: run.found,
     checked: run.items.length,
     savedAnswer: false,

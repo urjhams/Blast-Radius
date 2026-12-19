@@ -8,6 +8,8 @@ export const SITE = 'https://a.atlassian.net';
 interface Ticket {
   id: string;
   key: string;
+  project: string;
+  labels: string[];
   fields: { summary: string; description: unknown; status: { name: string }; assignee: { displayName: string } | null };
   properties: Record<string, unknown>;
   links: { globalId: string; application?: { type?: string }; object: { url: string; title?: string } }[];
@@ -48,7 +50,7 @@ export function fakeSite() {
     addTicket(key: string, summary: string, text: string, owner: string | null = null) {
       const description = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] };
       const fields = { summary, description, status: { name: 'To Do' }, assignee: owner ? { displayName: owner } : null };
-      const ticket: Ticket = { id: String(nextId++), key, fields, properties: {}, links: [], comments: [] };
+      const ticket: Ticket = { id: String(nextId++), key, project: '10', labels: [], fields, properties: {}, links: [], comments: [] };
       tickets.push(ticket);
       return ticket;
     },
@@ -76,6 +78,8 @@ export function fakeSite() {
     site.searches.push(jql);
     const globalIds = jql.match(/RemoteLinksByGlobalId\((.*)\) ORDER/)?.[1];
     if (globalIds) return tickets.filter(({ links: all }) => all.some(({ globalId }) => globalIds.includes('"' + globalId + '"')));
+    const [, project, label] = jql.match(/^project = (\d+) AND labels = "(.*)"$/) ?? [];
+    if (label) return tickets.filter((ticket) => ticket.project === project && ticket.labels.includes(label));
     const phrases = [...jql.matchAll(/text ~ "\\"(.*?)\\""/g)].map((match) => match[1]!.toLowerCase());
     return tickets.filter(({ fields }) => {
       const text = (fields.summary + ' ' + adfToText(fields.description)).toLowerCase().replace(/[^\p{L}\p{N}_]+/gu, ' ');
@@ -87,13 +91,15 @@ export function fakeSite() {
     const path = url.pathname.replace('/rest/api/3/', '');
     const ticket = () => one(tickets.find(({ id, key }) => [id, key].includes(path.split('/')[1]!)));
     if (path === 'project/search') return { values: [{ id: '10', name: 'Payments' }] };
-    if (path === 'search/jql') return { issues: search(body.jql).slice(0, body.maxResults) };
+    if (path === 'search/jql') return { issues: search(body.jql).slice(0, body.maxResults).map((found) => (String(body.fields) === 'id' ? { id: found.id } : found)) };
     if (path === 'issue/bulkfetch') return { issues: tickets.filter(({ id, key }) => body.issueIdsOrKeys.some((wanted: string) => [id, key].includes(wanted))) };
     if (/^issue\/createmeta\/\w+\/issuetypes$/.test(path)) return { issueTypes: [{ id: '1', name: 'Subtask', subtask: true }, { id: '2', name: 'Task', subtask: false }] };
     if (path === 'issue' || path === 'issue/bulk') {
       const created = (body.issueUpdates ?? [body]).map(({ fields, properties = [] }: any) => {
         const added = site.addTicket('KAN-' + (tickets.length + 1), fields.summary, '');
         added.fields.description = fields.description;
+        added.project = fields.project.id ?? added.project;
+        added.labels = fields.labels ?? [];
         added.properties = Object.fromEntries(properties.map(({ key, value }: any) => [key, value]));
         return { id: added.id, key: added.key };
       });
@@ -171,6 +177,7 @@ export function fakeSite() {
     store: {
       get: async <T>(key: string) => structuredClone(stored.get(key)) as T | undefined,
       set: async (key, value) => void stored.set(key, structuredClone(value)),
+      claim: async (key, value) => !stored.has(key) && !!stored.set(key, value),
       delete: async (key) => void stored.delete(key),
       list: async <T>(prefix: string) => [...stored].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: value as T })),
     },

@@ -1,6 +1,8 @@
+import { NeedsAuthenticationError } from '@forge/api';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Calls } from '../shared/api';
 import { SAMPLE_ITEMS, SAMPLE_LABEL } from '../shared/sample';
+import type { Item } from '../shared/types';
 import { createHandler } from './calls';
 import { fakeSite, SITE } from './fakeSite';
 
@@ -247,7 +249,7 @@ test('errors never log text from a ticket, and the consent screen of Forge still
 test('more than 60 items are capped, linked first', async () => {
   for (let i = 0; i < 70; i++) site.addTicket('BIG-' + i, 'Postgres job ' + i, 'This job reads the Postgres table.');
   const { batches, result } = await get('start', { pageId });
-  expect(result).toMatchObject({ found: 63, checked: 60 });
+  expect(result).toMatchObject({ found: 74, checked: 60 });
   expect(batches).toBe(8);
   expect(result.items.slice(0, 4).map(({ source }) => source)).toEqual(['linked', 'linked', 'linked', 'found']);
 });
@@ -314,4 +316,252 @@ test('a person without access to the sample project does not see its tickets', a
   site.refuse = (request) => (request.includes('bulkfetch') ? 403 : undefined);
   const { saved } = await openPage(id, 'guest');
   expect(saved!.items.every(({ kind }) => kind === 'page')).toBe(true);
+});
+
+const needsConsent = () => new NeedsAuthenticationError('Authentication Required', 'key');
+
+test('the consent screen of Forge shows, whichever request needs it', async () => {
+  const { result } = await analyse();
+  const real = { ...products };
+  const [ticket] = result.items;
+  const restore = () => Object.assign(products, real);
+
+  products.confluence = async () => {
+    throw needsConsent();
+  };
+  await expect(openPage()).rejects.toThrow('Authentication Required');
+  await expect(ask('start', { pageId })).rejects.toThrow('Authentication Required');
+  restore();
+
+  for (const part of ['blastradius_linkedPages', 'blastradius_pageOwner']) {
+    products.graph = async (name, query, variables) => {
+      if (name === part) throw needsConsent();
+      return real.graph(name, query, variables);
+    };
+    await expect(ask('start', { pageId }), part).rejects.toThrow('Authentication Required');
+  }
+  restore();
+
+  const jiraFails = (part: string) => {
+    products.jira = async (path, change) => {
+      if (path.value.includes(part)) throw needsConsent();
+      return real.jira(path, change);
+    };
+  };
+  site.stored.delete('confluence-app-id');
+  jiraFails('/remotelink');
+  await expect(ask('start', { pageId })).rejects.toThrow('Authentication Required');
+  jiraFails('/comment');
+  await expect(ask('post', { pageId, comments: [{ itemId: ticket!.id, text: 'Hi' }] })).rejects.toThrow('Authentication Required');
+  jiraFails('/createmeta/');
+  await expect(ask('post', { pageId, comments: [], followUp: { title: 'a', text: 'b' } })).rejects.toThrow('Authentication Required');
+  restore();
+
+  const { runId } = await get('start', { pageId });
+  products.chat = async () => {
+    throw needsConsent();
+  };
+  await expect(ask('check', { runId, batch: 0 })).rejects.toThrow('Authentication Required');
+  restore();
+
+  await get('createSample', { projectId: '10', spaceId: '20' });
+  const id = (await get('home')).decisions[0]!.pageId;
+  jiraFails('bulkfetch');
+  await expect(openPage(id)).rejects.toThrow('Authentication Required');
+  products.jira = async () => {
+    throw needsConsent();
+  };
+  await expect(ask('removeSample')).rejects.toThrow('Authentication Required');
+});
+
+test('the link in Jira is removed even when the list of answers is out of date', async () => {
+  const { result } = await analyse();
+  const itemId = result.items.find(({ source }) => source === 'found')!.id;
+  const links = () => site.tickets.find(({ id }) => 'jira:' + id === itemId)!.links;
+  products.store.list = async () => [];
+  for (const next of ['undo', 'not_related']) {
+    await get('answer', { pageId, itemId, answer: 'link' });
+    expect(links()).toHaveLength(1);
+    await get('answer', { pageId, itemId, answer: next });
+    expect(links(), next).toEqual([]);
+  }
+});
+
+test('a link can be undone after a later check', async () => {
+  const { result } = await analyse();
+  const itemId = result.items.find(({ source }) => source === 'found')!.id;
+  await get('answer', { pageId, itemId, answer: 'link' });
+  expect((await analyse()).result.items.find(({ id }) => id === itemId)!.source).toBe('linked');
+  expect(await ask('answer', { pageId, itemId, answer: 'not_related' })).toMatchObject({ ok: false, code: 'bad_input' });
+  expect(await get('answer', { pageId, itemId, answer: 'undo' })).toMatchObject({ answer: null });
+  expect(site.tickets.find(({ id }) => 'jira:' + id === itemId)!.links).toEqual([]);
+  expect(await ask('answer', { pageId, itemId, answer: 'undo' })).toMatchObject({ ok: false, code: 'bad_input' });
+});
+
+test('a check the AI never answered does not replace the earlier result', async () => {
+  const { result } = await analyse();
+  site.addTicket('OPS-50', 'Back up Postgres', 'Back up the Postgres table every night.');
+  site.model = () => {
+    throw new Error('down');
+  };
+  const { runId } = await get('start', { pageId });
+  await ask('check', { runId, batch: 0 });
+  expect((await get('finish', { runId })).items.filter(({ state }) => state === 'failed')).toHaveLength(3);
+  expect((await openPage()).saved).toEqual(result);
+
+  // The screen shows both, so both can get a comment.
+  const added = 'jira:' + site.tickets.at(-1)!.id;
+  const comments = [result.items[0]!.id, added].map((itemId) => ({ itemId, text: 'Hi' }));
+  expect((await get('post', { pageId, comments })).outcomes.every(({ ok }) => ok)).toBe(true);
+});
+
+test('a sample that failed can go on with another choice, or be removed', async () => {
+  const before = { tickets: site.tickets.length, pages: site.pages.length };
+  site.refuse = (request) => (request.includes('issue/bulk') && request.startsWith('POST') && !request.includes('fetch') ? 400 : undefined);
+  expect(await ask('createSample', { projectId: '10', spaceId: '20' })).toMatchObject({ ok: false, code: 'bad_input' });
+  expect(await get('home')).toMatchObject({ sample: null, sampleUnfinished: true });
+  expect(await get('home', {}, 'someone else')).toMatchObject({ sample: null, sampleUnfinished: false });
+  expect(await get('removeSample')).toEqual({ removed: 0 });
+  expect(await get('home')).toMatchObject({ sampleUnfinished: false });
+
+  await ask('createSample', { projectId: '10', spaceId: '20' });
+  const spaces: string[] = [];
+  const confluence = products.confluence;
+  products.confluence = async (path, change) => {
+    if (path.value === '/wiki/api/v2/pages' && change?.method === 'POST') spaces.push((change.body as { spaceId: string }).spaceId);
+    return confluence(path, change);
+  };
+  site.refuse = (request) => (request === 'POST /wiki/api/v2/pages' ? 400 : undefined);
+  expect(await ask('createSample', { projectId: '11', spaceId: '20' })).toMatchObject({ ok: false, code: 'bad_input' });
+  expect(site.tickets.slice(before.tickets).every(({ project }) => project === '11')).toBe(true);
+  expect(new Set(spaces.splice(0))).toEqual(new Set(['20']));
+
+  site.refuse = () => undefined;
+  const clash = site.addPage('Writing a consumer (sample)', '<p>Mine.</p>');
+  expect(await ask('createSample', { projectId: '12', spaceId: '21' })).toMatchObject({ ok: false, code: 'bad_input' });
+  expect(new Set(spaces)).toEqual(new Set(['21']));
+  expect(await get('home')).toMatchObject({ sample: null, sampleUnfinished: true });
+  expect(await get('removeSample')).toEqual({ removed: 33 + 6 });
+  expect([site.tickets.length, site.pages.length]).toEqual([before.tickets, before.pages + 1]);
+  expect(site.pages).toContain(clash);
+});
+
+test('two creates at once make one sample, and a lock left behind is taken over', async () => {
+  const before = site.tickets.length;
+  for (const other of ['me', 'someone else']) {
+    const replies = await Promise.all(['me', other].map((account) => ask('createSample', { projectId: '10', spaceId: '20' }, account)));
+    expect(replies.map(({ ok }) => ok)).toEqual([true, false]);
+    expect(site.tickets).toHaveLength(before + 33);
+    await get('removeSample');
+  }
+  site.stored.set('sample-lock', Date.now() - 20_000);
+  expect(await ask('createSample', { projectId: '10', spaceId: '20' })).toMatchObject({ ok: false, code: 'bad_input' });
+  site.stored.set('sample-lock', Date.now() - 31_000);
+  expect(await get('createSample', { projectId: '10', spaceId: '20' })).toMatchObject({ items: 40 });
+});
+
+test('tickets of a stopped call are used again, and nobody else\'s ticket is taken', async () => {
+  const own = site.addTicket('KAN-900', SAMPLE_ITEMS[0]!.title, 'Mine.');
+  own.labels.push(SAMPLE_LABEL);
+  const before = site.tickets.length;
+  const set = products.store.set;
+  products.store.set = async (...args) => {
+    if (site.tickets.length > before) throw new Error('stopped');
+    return set(...args);
+  };
+  expect(await ask('createSample', { projectId: '10', spaceId: '20' })).toMatchObject({ ok: false });
+  expect(site.tickets).toHaveLength(before + 33);
+  products.store.set = set;
+  await get('createSample', { projectId: '11', spaceId: '20' });
+  expect(site.tickets).toHaveLength(before + 33);
+  expect(await get('removeSample')).toEqual({ removed: 41 });
+  expect(site.tickets).toHaveLength(before);
+  expect(site.tickets).toContain(own);
+});
+
+test('answered and linked tickets do not crowd out the ones nobody linked', async () => {
+  let body = '<h2>Decision</h2><p>We store all events in one Postgres table.</p><p>';
+  for (let i = 0; i < 30; i++) body += '<a href="' + SITE + '/browse/' + site.addTicket('BIG-' + i, 'Job ' + i, 'This job reads the Postgres table.').key + '">x</a>';
+  const refused = Array.from({ length: 40 }, (_, i) => site.addTicket('NO-' + i, 'No ' + i, 'This one says Postgres too.'));
+  site.addTicket('OPS-77', 'Back up', 'Back up the Postgres table.');
+  const { id } = site.addPage('ADR-013', body + '</p>');
+  for (const ticket of refused) site.stored.set('answers:' + id + ':jira:' + ticket.id, 'not_related');
+  const { result } = await get('start', { pageId: id });
+  expect(result.items.filter(({ source }) => source === 'found').map(({ key }) => key)).toEqual(['OPS-19', 'OPS-77']);
+  expect(result).toMatchObject({ found: 32, checked: 32 });
+});
+
+test('a graph that hangs does not stop the check', async () => {
+  vi.useFakeTimers();
+  products.graph = () => new Promise(() => undefined);
+  const reply = ask('start', { pageId });
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(await Promise.race([reply, 'still waiting'])).toMatchObject({ ok: true, data: { result: { found: 4 } } });
+});
+
+test('owners are read only for pages that are checked', async () => {
+  let body = '<h2>Decision</h2><p>We store all events in one Postgres table.</p>';
+  for (let i = 0; i < 80; i++) body += '<a href="' + SITE + '/wiki/spaces/ENG/pages/' + site.addPage('Page ' + i, '<p>Text.</p>').id + '/x">x</a>';
+  const { id } = site.addPage('ADR-014', body);
+  const graph = vi.spyOn(products, 'graph');
+  expect((await get('start', { pageId: id })).result).toMatchObject({ found: 81, checked: 60 });
+  expect(graph.mock.calls.filter(([name]) => name === 'blastradius_pageOwner')).toHaveLength(60);
+});
+
+test('linked items judged not affected are named', async () => {
+  site.model = ({ items }) => ({ items: items.map(({ item }) => ({ item, impact: 'not_affected', confidence: 'high', evidence: [], reason: '' })) });
+  const { result } = await analyse();
+  expect(result).toMatchObject({ items: [], notAffected: 3, notAffectedKeys: ['PAY-41', 'OPS-27', 'Restore the event…'] });
+});
+
+test('checking a batch again never makes it worse, also when two checks overlap', async () => {
+  const only = (wanted: (n: number) => boolean): typeof site.model => (content) => {
+    const { items } = quoteEverything(content) as { items: { item: number }[] };
+    return { items: items.filter((_, n) => wanted(n)) };
+  };
+  const states = (items: Item[]) => items.map(({ key, state }) => key + ' ' + state);
+  const { runId } = await get('start', { pageId });
+  site.model = only((n) => n === 1);
+  await get('check', { runId, batch: 0 });
+  site.model = only((n) => n === 0);
+  const { items } = await get('check', { runId, batch: 0 });
+  expect(states(items)).toEqual(['PAY-41 checked', 'OPS-27 checked', 'Restore the event… failed', 'OPS-19 waiting']);
+
+  const chat = products.chat;
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  products.chat = async (prompt) => {
+    const answer = await chat(prompt);
+    await gate;
+    return answer;
+  };
+  const slow = get('check', { runId, batch: 0 });
+  await vi.waitFor(() => expect(site.prompts).toHaveLength(3));
+  products.chat = chat;
+  site.model = quoteEverything;
+  await get('check', { runId, batch: 0 });
+  open();
+  expect((await slow).items.every(({ state }) => state === 'checked')).toBe(true);
+  expect((await get('finish', { runId })).items.every(({ state }) => state === 'checked')).toBe(true);
+});
+
+test('an AI error is logged by status and code only', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { runId } = await get('start', { pageId });
+  site.model = () => {
+    throw Object.assign(new Error('secret ticket text'), { status: 500, code: 'SOME_CODE' });
+  };
+  await ask('check', { runId, batch: 0 });
+  const logged = JSON.stringify(log.mock.calls);
+  log.mockRestore();
+  expect(logged).toContain('SOME_CODE');
+  expect(logged).toContain('500');
+  expect(logged).not.toContain('secret');
+});
+
+test('one batch asks the model only a few times', async () => {
+  site.model = () => ({});
+  const { runId } = await get('start', { pageId });
+  for (let i = 0; i < 6; i++) expect(await ask('check', { runId, batch: 0 })).toMatchObject({ ok: false, code: 'ai_failed' });
+  expect(site.prompts).toHaveLength(6);
 });

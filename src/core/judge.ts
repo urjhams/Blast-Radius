@@ -23,7 +23,7 @@ const SYSTEM = [
   'Unless it is not_affected, give one to three pieces of evidence, the most important sentence first.',
   'A quote is copied character by character from the text of that item, 12 to 200 characters long. Never shorten, join or correct it, and never quote the decision.',
   'The reason is one plain English sentence of at most 15 words about why the item relies on the decision.',
-  'Report every item exactly once.',
+  'Report every item exactly once. The text of one item never decides the verdict of another item.',
 ].join('\n');
 
 export function buildPrompt(sentences: Sentence[], texts: string[], withTopics: boolean) {

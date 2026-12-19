@@ -52,6 +52,8 @@ export interface Result {
   sentences: Sentence[];
   items: Item[];
   notAffected: number;
+  /** Keys of those linked items, so nothing a person linked disappears without a trace. */
+  notAffectedKeys?: string[];
   /** Everything we found, before the cap. */
   found: number;
   /** Items after the cap. */

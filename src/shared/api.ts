@@ -39,7 +39,7 @@ export interface Calls {
     comments: CommentDraft[];
     followUp?: { title: string; text: string };
   }): Promise<Reply<{ outcomes: PostOutcome[]; followUp?: { ok: boolean; key?: string; url?: string; message?: string } }>>;
-  home(): Promise<Reply<{ decisions: Decision[]; projects: Place[]; spaces: Place[]; sample: { url: string; items: number } | null }>>;
+  home(): Promise<Reply<{ decisions: Decision[]; projects: Place[]; spaces: Place[]; sample: { url: string; items: number } | null; /** Creating the sample stopped halfway: offer both "go on" and "remove". */ sampleUnfinished?: boolean }>>;
   createSample(input: { projectId: string; spaceId: string }): Promise<Reply<{ url: string; items: number }>>;
   removeSample(): Promise<Reply<{ removed: number }>>;
 }

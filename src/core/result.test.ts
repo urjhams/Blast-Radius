@@ -54,7 +54,7 @@ test('joins batches, and an unanswered batch is marked only when finished', () =
 
 test('storage keys are valid and separate accounts', () => {
   const account = '712020:5fb4febc-facf';
-  const all = [keys.result(account, '1'), keys.current(account, '1'), keys.texts('1-a', 0), keys.batch('1-a', 0), keys.answer('1', 'jira:2'), keys.usage('2026-12-19'), keys.sample, keys.confluenceAppId];
+  const all = [keys.result(account, '1'), keys.current(account, '1'), keys.texts('1-a', 0), keys.batch('1-a', 0), keys.answer('1', 'jira:2'), keys.usage('2026-12-19'), keys.sample, keys.confluenceAppId, keys.calls('1-a', 0), keys.sampleLock];
   expect(new Set(all).size).toBe(all.length);
   // The pattern from the Forge storage limits.
   for (const key of all) expect(key).toMatch(/^(?!\s+$)[a-zA-Z0-9:._\s\-#]+$/);

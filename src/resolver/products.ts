@@ -19,6 +19,8 @@ export interface Products {
   store: {
     get<T>(key: string): Promise<T | undefined>;
     set(key: string, value: unknown, days?: number): Promise<void>;
+    /** Sets the key only when it does not exist yet, and tells whether it did. */
+    claim(key: string, value: unknown): Promise<boolean>;
     delete(key: string): Promise<void>;
     list<T>(prefix: string): Promise<{ key: string; value: T }[]>;
   };
@@ -53,6 +55,16 @@ export const products: Products = {
   store: {
     get: (key) => kvs.get(key),
     set: (key, value, days) => kvs.set(key, value, days ? { ttl: { value: days, unit: 'DAYS' } } : undefined),
+    claim: async (key, value) => {
+      try {
+        await kvs.set(key, value, { keyPolicy: 'FAIL_IF_EXISTS' });
+        return true;
+      } catch (error) {
+        // The error code for a taken key is not documented, so look at the key.
+        if ((await kvs.get(key)) === undefined) throw error;
+        return false;
+      }
+    },
     delete: (key) => kvs.delete(key),
     list: async <T>(prefix: string) => {
       const found: { key: string; value: T }[] = [];

@@ -1,10 +1,11 @@
 import { route } from '@forge/api';
 import { keys } from '../core/keys';
+import { labelJql } from '../core/search';
 import { textToAdf } from '../core/text';
 import { SAMPLE_ITEMS, SAMPLE_LABEL, SAMPLE_RESULT, SAMPLE_SENTENCES } from '../shared/sample';
 import type { Item, Letter, Result } from '../shared/types';
-import { ownLinkId, OWNER_PROPERTY, readPages, readTickets } from './find';
-import { eachOf, isRefused, Problem, statusOf, timeIsUp, type Visit } from './shared';
+import { ownLinkId, OWNER_PROPERTY, readPages, readTickets, searchTicketIds } from './find';
+import { eachOf, ignore, isRefused, Problem, statusOf, timeIsUp, type Visit } from './shared';
 
 /**
  * What the app created, saved after every step. When a call runs out of time, the next
@@ -44,18 +45,51 @@ const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace
 const paragraph = (text: string): string => '<p>' + escapeHtml(text) + '</p>';
 const sampleTitle = (title: string): string => title + ' (sample)';
 
-const read = ({ products }: Visit) => products.store.get<Sample>(keys.sample);
+export const readSample = ({ products }: Visit) => products.store.get<Sample>(keys.sample);
 const save = ({ products }: Visit, sample: Sample) => products.store.set(keys.sample, sample);
 
 function stopWhenTimeIsUp(visit: Visit) {
   if (timeIsUp(visit)) throw new Problem('unknown', 'The sample is not finished yet. Press Create sample decision again to go on.');
 }
 
+/** One call at a time, so two clicks never make the sample twice. */
+async function alone<T>({ products: { store } }: Visit, work: () => Promise<T>): Promise<T> {
+  if (!(await store.claim(keys.sampleLock, Date.now()))) {
+    const since = await store.get<number>(keys.sampleLock);
+    // Forge stops a call after 25 seconds, so an older lock was left behind by a stopped call.
+    if (since === undefined || Date.now() - since < 30_000) {
+      throw new Problem('bad_input', 'The sample is being created or removed right now. Try again in half a minute.');
+    }
+    // ponytail: two calls could take over an old lock at the same moment. Use a transaction if that ever happens.
+    await store.set(keys.sampleLock, Date.now());
+  }
+  try {
+    return await work();
+  } finally {
+    await store.delete(keys.sampleLock);
+  }
+}
+
+/** Finds tickets of a call that was stopped before it could save them. The owner property proves that the app made them. */
+async function adoptTickets(visit: Visit, sample: Sample) {
+  const missing = ticketPositions.filter((i) => !sample.tickets[i]);
+  if (!missing.length) return;
+  const ids = await searchTicketIds(visit, labelJql(sample.projectId, SAMPLE_LABEL)).catch((error) => {
+    // 400: the project is gone, or this person may not see it.
+    if (statusOf(error) !== 400) throw error;
+    return [];
+  });
+  for (const { id, key, fields, properties } of await readTickets(visit, ids)) {
+    const i = missing.find((n) => SAMPLE_ITEMS[n]!.title === fields.summary && SAMPLE_ITEMS[n]!.owner === properties?.[OWNER_PROPERTY]?.name);
+    if (i !== undefined) sample.tickets[i] ??= { id, key };
+  }
+}
+
 async function createTickets(visit: Visit, sample: Sample) {
   const { products } = visit;
   const missing = ticketPositions.filter((i) => !sample.tickets[i]);
   if (!missing.length) return;
-  const refused = new Problem('bad_input', 'Jira did not accept the sample tickets in this project. Pick another project.');
+  const refused = new Problem('bad_input', 'Jira did not accept the sample tickets in this project. Pick another project. If that does not help, remove the unfinished sample first.');
   const { issueTypes } = await products.jira(route`/rest/api/3/issue/createmeta/${sample.projectId}/issuetypes`);
   const usable = issueTypes.filter((type: any) => !type.subtask);
   const type = usable.find((candidate: any) => candidate.name === 'Task') ?? usable[0];
@@ -96,7 +130,7 @@ async function createPage({ products }: Visit, sample: Sample, title: string, st
     return { id: String(page.id), url: page._links.base + page._links.webui, version: page.version.number as number, ready: false };
   } catch (error) {
     if (statusOf(error) !== 400) throw error;
-    throw new Problem('bad_input', 'Confluence did not accept the page "' + sampleTitle(title) + '". If it already exists in this space, delete it or pick another space.');
+    throw new Problem('bad_input', 'Confluence did not accept the page "' + sampleTitle(title) + '". If it already exists in this space, delete it. Or remove the unfinished sample and pick another space.');
   }
 }
 
@@ -168,30 +202,34 @@ async function linkTickets(visit: Visit, sample: Sample) {
   }
 }
 
-export const sampleLink = async (visit: Visit) => {
-  const sample = await read(visit);
-  return sample?.done ? { url: sample.page!.url, items: SAMPLE_ITEMS.length } : null;
-};
+export const sampleLink = (sample: Sample | undefined) => (sample?.done ? { url: sample.page!.url, items: SAMPLE_ITEMS.length } : null);
 
-export async function createSample(visit: Visit, projectId: string, spaceId: string) {
-  const existing = await sampleLink(visit);
-  if (existing) return existing;
-  const started = await read(visit);
-  if (started && started.account !== visit.account) {
-    throw new Problem('bad_input', 'Someone else on this site is creating the sample. Open this page again in a minute.');
-  }
-  const sample: Sample = started ?? { account: visit.account, projectId, spaceId, tickets: {}, pages: {}, linked: [], done: false };
-  for (const step of [createTickets, createPages, createDecisionPage, linkTickets]) {
-    await step(visit, sample);
-    stopWhenTimeIsUp(visit);
-  }
-  sample.done = true;
-  await save(visit, sample);
-  return { url: sample.page!.url, items: SAMPLE_ITEMS.length };
-}
+export const createSample = (visit: Visit, projectId: string, spaceId: string) =>
+  alone(visit, async () => {
+    const started = await readSample(visit);
+    if (started?.done) return sampleLink(started)!;
+    if (started && started.account !== visit.account) {
+      throw new Problem('bad_input', 'Someone else on this site is creating the sample. Open this page again in a minute.');
+    }
+    const sample: Sample = started ?? { account: visit.account, projectId, spaceId, tickets: {}, pages: {}, linked: [], done: false };
+    await adoptTickets(visit, sample);
+    // The first choice may be the reason it failed.
+    if (!Object.keys(sample.tickets).length) sample.projectId = projectId;
+    if (!Object.keys(sample.pages).length && !sample.page) sample.spaceId = spaceId;
+    await save(visit, sample);
+    for (const step of [createTickets, createPages, createDecisionPage, linkTickets]) {
+      await step(visit, sample);
+      stopWhenTimeIsUp(visit);
+    }
+    sample.done = true;
+    await save(visit, sample);
+    return sampleLink(sample)!;
+  });
 
-export async function removeSample(visit: Visit): Promise<{ removed: number }> {
-  const sample = await read(visit);
+export const removeSample = (visit: Visit): Promise<{ removed: number }> => alone(visit, () => removeRecorded(visit));
+
+async function removeRecorded(visit: Visit) {
+  const sample = await readSample(visit);
   if (!sample) return { removed: 0 };
   if (sample.account !== visit.account) {
     throw new Problem('no_access', 'Only the person who created the sample can remove it.');
@@ -203,6 +241,7 @@ export async function removeSample(visit: Visit): Promise<{ removed: number }> {
       await request;
       removed++;
     } catch (error) {
+      ignore(error);
       // 404: someone already deleted it.
       if (statusOf(error) !== 404) {
         refused = true;
@@ -232,7 +271,7 @@ export async function removeSample(visit: Visit): Promise<{ removed: number }> {
 
 /** The recorded AI answer with the real tickets and pages, as far as this person can see them. Null when the page is not the sample. */
 export async function savedSampleAnswer(visit: Visit, pageId: string): Promise<Result | null> {
-  const sample = await read(visit);
+  const sample = await readSample(visit);
   if (!sample?.done || sample.page?.id !== pageId) return null;
   const { origin } = new URL(sample.page.url);
   const [tickets, pages] = await Promise.all([

@@ -2,15 +2,15 @@ import Resolver from '@forge/resolver';
 import { route } from '@forge/api';
 import { buildPrompt, readAnswer } from '../core/judge';
 import { keys } from '../core/keys';
-import { batchesOf, ITEM_LIMIT, joinResult, judgeBatch, withAnswers, type Answers, type Batch, type Run } from '../core/result';
+import { batchesOf, ITEM_LIMIT, joinResult, judgeBatch, mergeBatches, withAnswers, type Answers, type Batch, type Run } from '../core/result';
 import { decisionSentences, firstWords } from '../core/sentences';
 import { textToAdf } from '../core/text';
 import type { Calls, PostOutcome, Reply } from '../shared/api';
 import { LETTERS, type Decision, type Item, type Result } from '../shared/types';
 import { findItems, jiraConnected, ownLinkId, readPage, updatedOn } from './find';
 import type { Products } from './products';
-import { createSample, linkTicket, removeSample, sampleLink, savedSampleAnswer } from './sample';
-import { badInput, eachOf, isRefused, needsConsent, Problem, readId, readText, statusOf, timeIsUp, type Visit } from './shared';
+import { createSample, linkTicket, readSample, removeSample, sampleLink, savedSampleAnswer } from './sample';
+import { badInput, eachOf, ignore, isRefused, needsConsent, Problem, readId, readText, statusOf, timeIsUp, within, type Visit } from './shared';
 
 type Name = keyof Calls;
 type Data<N extends Name> = Extract<Awaited<ReturnType<Calls[N]>>, { ok: true }>['data'];
@@ -18,6 +18,7 @@ type Data<N extends Name> = Extract<Awaited<ReturnType<Calls[N]>>, { ok: true }>
 type Input = Record<string, unknown>;
 
 const ANALYSES_PER_DAY = 20;
+const MODEL_CALLS_PER_BATCH = 6;
 const COMMENT_LIMIT = 4000;
 /** Ticket text is kept only while it waits to be checked. */
 const KEPT_DAYS = 1;
@@ -88,19 +89,20 @@ async function start(visit: Visit, input: Input): Promise<Data<'start'>> {
   if (used >= ANALYSES_PER_DAY) {
     throw new Problem('daily_cap', 'This site has used its ' + ANALYSES_PER_DAY + ' checks for today. Try again tomorrow.');
   }
-  const entries = await findItems(visit, page, texts, answers);
+  const { entries, found } = await findItems(visit, page, texts, answers);
   const kept = entries.slice(0, ITEM_LIMIT);
   const run: Run = {
     id: pageId + '-' + crypto.randomUUID(),
     decision: page.decision,
     sentences: texts.map((text, i) => ({ id: LETTERS[i]!, text, topic: firstWords(text) })),
     items: kept.map(({ item }) => item),
-    found: entries.length,
+    found,
   };
   const batches = batchesOf(kept);
   await Promise.all([
     store.set(keys.current(visit.account, pageId), run, KEPT_DAYS),
     ...batches.map((batch, n) => store.set(keys.texts(run.id, n), batch.map(({ text }) => text), KEPT_DAYS)),
+    // ponytail: two starts at the same moment count as one. Move to a transaction if the cap must be exact.
     ...(batches.length ? [store.set(usageKey(), used + 1, 2)] : []),
   ]);
   return { runId: run.id, batches: batches.length, result: joinResult(run, [], answers, false) };
@@ -108,18 +110,16 @@ async function start(visit: Visit, input: Input): Promise<Data<'start'>> {
 
 async function askModel(visit: Visit, prompt: ReturnType<typeof buildPrompt>) {
   const left = 22_000 - (Date.now() - visit.startedAt);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The model took too long')), left);
-  });
   try {
-    return await Promise.race([visit.products.chat(prompt), timeout]);
+    return await within(left, visit.products.chat(prompt));
   } catch (error) {
+    ignore(error);
+    const { code } = error as { code?: string };
+    // Never the message: it can hold text from a ticket.
+    console.error('The model failed', statusOf(error), code);
     if (statusOf(error) !== 429) return null;
-    const isQuota = (error as { code?: string }).code === 'FORGE_LLMS_USAGE_QUOTA_EXCEEDED';
+    const isQuota = code === 'FORGE_LLMS_USAGE_QUOTA_EXCEEDED';
     throw new Problem('ai_limit', 'The AI limit for this ' + (isQuota ? 'hour' : 'minute') + ' is reached. Try again later.');
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -131,19 +131,28 @@ async function check(visit: Visit, input: Input): Promise<Data<'check'>> {
   if (!items) throw badInput();
   const reply = ({ items: checked, dropped, topics }: Batch) => ({ items: checked, dropped, ...(n === 0 ? { topics } : {}) });
 
-  const [done, texts] = await Promise.all([store.get<Batch>(keys.batch(run.id, n)), store.get<string[]>(keys.texts(run.id, n))]);
+  const [done, texts, asked = 0] = await Promise.all([
+    store.get<Batch>(keys.batch(run.id, n)),
+    store.get<string[]>(keys.texts(run.id, n)),
+    store.get<number>(keys.calls(run.id, n)),
+  ]);
   // Without texts every item was checked, so asking again would only cost money.
   if (done && !texts) return reply(done);
   if (!texts) throw badInput();
+  if (asked >= MODEL_CALLS_PER_BATCH) throw new Problem('ai_failed', 'The AI could not check these items. Press Check again to start over.');
 
   const letters = run.sentences.map(({ id }) => id);
   const prompt = buildPrompt(run.sentences, texts, n === 0);
   for (let attempt = 1; attempt <= 2; attempt++) {
     // A second try needs enough time to finish.
     if (attempt === 2 && Date.now() - visit.startedAt > 11_000) break;
+    await store.set(keys.calls(run.id, n), asked + attempt, KEPT_DAYS);
     const answer = readAnswer(await askModel(visit, prompt), items.length, letters);
     if (!answer) continue;
-    const batch = judgeBatch(items, texts, answer.verdicts, answer.topics);
+    const judged = judgeBatch(items, texts, answer.verdicts, answer.topics);
+    // Read again, because the same batch may have been checked while the model was thinking.
+    const stored = await store.get<Batch>(keys.batch(run.id, n));
+    const batch = stored ? mergeBatches(items, stored, judged) : judged;
     await store.set(keys.batch(run.id, n), batch, KEPT_DAYS);
     if (batch.items.every((item) => item.state === 'checked')) await store.delete(keys.texts(run.id, n));
     return reply(batch);
@@ -156,7 +165,8 @@ async function finish(visit: Visit, input: Input): Promise<Data<'finish'>> {
   const { pageId } = run.decision;
   const [batches, answers] = await Promise.all([readBatches(visit, run), readAnswers(visit, pageId)]);
   const result = joinResult(run, batches, answers, true);
-  await visit.products.store.set(keys.result(visit.account, pageId), result);
+  // When the AI answered nothing, the earlier result is worth more.
+  if (!batches.length || batches.some(Boolean)) await visit.products.store.set(keys.result(visit.account, pageId), result);
   return result;
 }
 
@@ -167,16 +177,20 @@ async function answer(visit: Visit, input: Input): Promise<Data<'answer'>> {
   if (wanted !== 'link' && wanted !== 'not_related' && wanted !== 'undo') throw badInput();
   const { decision, items } = await readShown(visit, pageId);
   const item = items.find(({ id }) => id === input.itemId);
-  if (item?.source !== 'found' || item.state !== 'checked') throw badInput();
+  if (!item) throw badInput();
+  const key = keys.answer(pageId, item.id);
+  // item.answer comes from a query that can be out of date. This read cannot.
+  const isLinkedByUs = (await store.get<Item['answer']>(key)) === 'linked';
+  const canAnswer = item.source === 'found' && item.state === 'checked';
+  if (!canAnswer && !(wanted === 'undo' && isLinkedByUs)) throw badInput();
 
   const ticketId = item.id.replace('jira:', '');
-  const key = keys.answer(pageId, item.id);
   if (wanted === 'link') {
     await linkTicket(visit, ticketId, decision);
     await store.set(key, 'linked');
     return { ...item, answer: 'linked' };
   }
-  if (item.answer === 'linked') {
+  if (isLinkedByUs) {
     try {
       await jira(route`/rest/api/3/issue/${ticketId}/remotelink?globalId=${ownLinkId(pageId)}`, { method: 'DELETE' });
     } catch (error) {
@@ -205,6 +219,7 @@ async function postComment({ products }: Visit, item: Item, text: string): Promi
           });
     return { itemId: item.id, ok: true, url: item.url + '?focusedCommentId=' + comment.id };
   } catch (error) {
+    ignore(error);
     const message = isRefused(error) ? 'You do not have permission to comment here.' : 'This comment was not posted. Try again.';
     return { itemId: item.id, ok: false, message };
   }
@@ -226,7 +241,8 @@ async function createFollowUp({ products }: Visit, near: Item | undefined, decis
     };
     const { key } = await products.jira(route`/rest/api/3/issue`, { method: 'POST', body: { fields } });
     return { ok: true, key, url: new URL(near.url).origin + '/browse/' + key };
-  } catch {
+  } catch (error) {
+    ignore(error);
     return { ok: false, message: 'The follow-up ticket was not created in ' + project + '. Check that you can create tickets there.' };
   }
 }
@@ -261,12 +277,11 @@ async function post(visit: Visit, input: Input): Promise<Data<'post'>> {
 async function home(visit: Visit): Promise<Data<'home'>> {
   const { jira, confluence } = visit.products;
   const cql = 'type = page and label = "decision" order by lastmodified desc';
-  const [pages, spaces, projects, sample, sampleId] = await Promise.all([
+  const [pages, spaces, projects, sample] = await Promise.all([
     confluence(route`/wiki/rest/api/content/search?cql=${cql}&expand=version&limit=25`),
     confluence(route`/wiki/api/v2/spaces?status=current&limit=100`),
     jiraConnected(visit).then((connected) => (connected ? jira(route`/rest/api/3/project/search?action=create&maxResults=100`) : { values: [] })),
-    sampleLink(visit),
-    visit.products.store.get<{ page?: { id: string } }>(keys.sample).then((stored) => stored?.page?.id),
+    readSample(visit),
   ]);
   const place = ({ id, name }: { id: unknown; name: string }) => ({ id: String(id), name });
   return {
@@ -276,11 +291,12 @@ async function home(visit: Visit): Promise<Data<'home'>> {
       url: pages._links.base + page._links.webui,
       meta: updatedOn(page.version?.when),
       version: page.version?.number ?? 1,
-      isSample: String(page.id) === sampleId,
+      isSample: String(page.id) === sample?.page?.id,
     })),
     projects: projects.values.map(place),
     spaces: spaces.results.map(place),
-    sample,
+    sample: sampleLink(sample),
+    sampleUnfinished: sample?.done === false && sample.account === visit.account,
   };
 }
 

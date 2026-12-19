@@ -28,10 +28,28 @@ const LAST_START = 17_000;
 export const timeIsUp = (visit: Visit): boolean => Date.now() - visit.startedAt > LAST_START;
 
 export const statusOf = (error: unknown): number => (error as { status?: number } | null)?.status ?? 0;
-export const isRefused = (error: unknown): boolean => [401, 403, 404].includes(statusOf(error));
 
 /** Forge shows its own "Allow access" screen when this error leaves the resolver, so it must never be swallowed. */
 export const needsConsent = (error: unknown): boolean => (error as Error | null)?.name === 'NEEDS_AUTHENTICATION_ERR';
+export const isRefused = (error: unknown): boolean => !needsConsent(error) && [401, 403, 404].includes(statusOf(error));
+
+/** For requests the app can do without. */
+export const ignore = (error: unknown): void => {
+  if (needsConsent(error)) throw error;
+};
+
+/** Fails when the work takes longer. */
+export async function within<T>(milliseconds: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('This took too long')), milliseconds);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Runs a few at a time and waits for all of them, also when one fails. Once time is up, the rest is skipped. */
 export async function eachOf<T>(visit: Visit, list: T[], work: (entry: T) => Promise<void>): Promise<void> {
