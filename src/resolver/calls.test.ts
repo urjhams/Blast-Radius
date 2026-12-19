@@ -565,3 +565,36 @@ test('one batch asks the model only a few times', async () => {
   for (let i = 0; i < 6; i++) expect(await ask('check', { runId, batch: 0 })).toMatchObject({ ok: false, code: 'ai_failed' });
   expect(site.prompts).toHaveLength(6);
 });
+
+test('an AI limit partway keeps the saved answer of the sample', async () => {
+  await get('createSample', { projectId: '10', spaceId: '20' });
+  const id = (await get('home')).decisions[0]!.pageId;
+  const { runId } = await get('start', { pageId: id });
+  await get('check', { runId, batch: 0 });
+  site.model = () => {
+    throw Object.assign(new Error('limit'), { status: 429 });
+  };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  expect(await ask('check', { runId, batch: 1 })).toMatchObject({ code: 'ai_limit' });
+  log.mockRestore();
+  expect((await get('finish', { runId })).items.some(({ state }) => state === 'failed')).toBe(true);
+  expect((await openPage(id)).saved).toMatchObject({ savedAnswer: true, checked: 40 });
+});
+
+test('remove also deletes tickets whose creation was never recorded', async () => {
+  const before = site.tickets.length;
+  const jira = products.jira;
+  products.jira = async (path, change) => {
+    const reply = await jira(path, change);
+    if (site.tickets.length > before && change?.method === 'POST') throw Object.assign(new Error('lost'), { status: 504 });
+    return reply;
+  };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  expect(await ask('createSample', { projectId: '10', spaceId: '20' })).toMatchObject({ ok: false });
+  log.mockRestore();
+  products.jira = jira;
+  expect(site.tickets).toHaveLength(before + 33);
+  expect((await get('home')).sampleUnfinished).toBe(true);
+  expect(await get('removeSample')).toEqual({ removed: 33 });
+  expect(site.tickets).toHaveLength(before);
+});

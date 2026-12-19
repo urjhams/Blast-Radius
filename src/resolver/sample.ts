@@ -234,6 +234,7 @@ async function removeRecorded(visit: Visit) {
   if (sample.account !== visit.account) {
     throw new Problem('no_access', 'Only the person who created the sample can remove it.');
   }
+  if (!sample.done) await adoptTickets(visit, sample);
   let removed = 0;
   let refused = false;
   const remove = async (request: Promise<unknown>, forget: () => void) => {

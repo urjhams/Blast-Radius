@@ -165,8 +165,12 @@ async function finish(visit: Visit, input: Input): Promise<Data<'finish'>> {
   const { pageId } = run.decision;
   const [batches, answers] = await Promise.all([readBatches(visit, run), readAnswers(visit, pageId)]);
   const result = joinResult(run, batches, answers, true);
-  // When the AI answered nothing, the earlier result is worth more.
-  if (!batches.length || batches.some(Boolean)) await visit.products.store.set(keys.result(visit.account, pageId), result);
+  // An earlier result for the same text is worth more than one the AI did not finish.
+  const isComplete = batches.every(Boolean);
+  const earlier = isComplete ? null : await readResult(visit, pageId);
+  if (isComplete || (batches.some(Boolean) && earlier?.decision.version !== run.decision.version)) {
+    await visit.products.store.set(keys.result(visit.account, pageId), result);
+  }
   return result;
 }
 
