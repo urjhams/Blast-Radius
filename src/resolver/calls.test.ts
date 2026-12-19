@@ -181,7 +181,7 @@ test('link it, undo, not related', async () => {
   expect(await get('answer', { pageId, itemId, answer: 'link' })).toMatchObject({ answer: 'linked', source: 'found' });
   expect(links()).toMatchObject([{ globalId: 'blast-radius-page-' + pageId, object: { url: expect.stringContaining(pageId) } }]);
   expect((await openPage()).saved!.items.find((item) => item.id === itemId)!.answer).toBe('linked');
-  expect((await get('start', { pageId })).result.items.find((item) => item.id === itemId)!.source).toBe('linked');
+  expect((await get('start', { pageId })).result.items.find((item) => item.id === itemId)).toMatchObject({ source: 'found', answer: 'linked' });
 
   expect(await get('answer', { pageId, itemId, answer: 'undo' })).toMatchObject({ answer: null });
   expect(links()).toEqual([]);
@@ -369,7 +369,15 @@ test('a ticket that was just linked stays, also when Jira search is behind', asy
   const jira = products.jira;
   products.jira = async (path, change) => (JSON.stringify(change?.body ?? '').includes('RemoteLinks') ? { issues: [] } : jira(path, change));
   site.scout = () => [];
-  expect((await get('start', { pageId })).result.items.find(({ key }) => key === 'PAY-95')).toMatchObject({ source: 'linked' });
+  expect((await get('start', { pageId })).result.items.find(({ key }) => key === 'PAY-95')).toMatchObject({ source: 'found', answer: 'linked' });
+});
+
+test('a ticket linked here does not disappear without a trace when AI changes its mind', async () => {
+  const { id } = site.tickets.find(({ key }) => key === 'OPS-19')!;
+  await analyse();
+  await get('answer', { pageId, itemId: 'jira:' + id, answer: 'link' });
+  site.model = ({ items }) => ({ items: items.map(({ item }) => ({ item, impact: 'not_affected', confidence: 'high', evidence: [], reason: 'No.' })), topics: [] });
+  expect((await analyse()).result.notAffectedKeys).toContain('OPS-19');
 });
 
 test('looking through recent tickets counts as a check, also when nothing is kept', async () => {
@@ -507,11 +515,22 @@ test('a link can be undone after a later check', async () => {
   const { result } = await analyse();
   const itemId = result.items.find(({ source }) => source === 'found')!.id;
   await get('answer', { pageId, itemId, answer: 'link' });
-  expect((await analyse()).result.items.find(({ id }) => id === itemId)!.source).toBe('linked');
-  expect(await ask('answer', { pageId, itemId, answer: 'not_related' })).toMatchObject({ ok: false, code: 'bad_input' });
+  // The screen offers Unlink for what AI found and a person linked here.
+  expect((await analyse()).result.items.find(({ id }) => id === itemId)).toMatchObject({ source: 'found', answer: 'linked' });
   expect(await get('answer', { pageId, itemId, answer: 'undo' })).toMatchObject({ answer: null });
-  expect(site.tickets.find(({ id }) => 'jira:' + id === itemId)!.links).toEqual([]);
-  expect(await ask('answer', { pageId, itemId, answer: 'undo' })).toMatchObject({ ok: false, code: 'bad_input' });
+  const links = () => site.tickets.find(({ id }) => 'jira:' + id === itemId)!.links;
+  expect(links()).toEqual([]);
+  await get('answer', { pageId, itemId, answer: 'link' });
+  expect(links()).toHaveLength(1);
+});
+
+test('a saved result leaves out what this person can no longer open', async () => {
+  const { result } = await analyse();
+  const [ticket, page] = (['jira', 'page'] as const).map((kind) => result.items.find((item) => item.kind === kind)!);
+  site.tickets.splice(site.tickets.findIndex(({ id }) => 'jira:' + id === ticket!.id), 1);
+  site.pages.splice(site.pages.findIndex(({ id }) => 'page:' + id === page!.id), 1);
+  const left = result.items.filter((item) => item !== ticket && item !== page);
+  expect((await openPage()).saved!.items.map(({ id }) => id)).toEqual(left.map(({ id }) => id));
 });
 
 test('a check the AI never answered does not replace the earlier result', async () => {

@@ -8,7 +8,7 @@ import { candidatesJql, keywords, mentionsPageJql, pagesByTitleCql, recentJql, r
 import { adfToText, storageToText } from '../core/text';
 import { SAMPLE_RESULT } from '../shared/sample';
 import { LETTERS, type Decision, type Item } from '../shared/types';
-import { ignore, isRefused, needsConsent, Problem, statusOf, within, type Visit } from './shared';
+import { ignore, isRefused, needsConsent, Problem, statusOf, timeIsUp, within, type Visit } from './shared';
 
 /** The invented owner of a sample item. */
 export const OWNER_PROPERTY = 'blast-radius-sample-owner';
@@ -154,7 +154,7 @@ async function askForLinks(visit: Visit, page: Page, tickets: any[]): Promise<{ 
   await within(Math.min(GRAPH_TIME, 21_000 - (Date.now() - visit.startedAt)), readAll).catch(ignore);
   if (await visit.products.store.get(keys.confluenceAppId)) return { linkedIds, more: [] };
   const learned = await learnConfluenceAppId(visit, links, page.site);
-  return { linkedIds, more: learned ? await searchByRemoteLink(visit, [confluenceLink(learned, pageId)]) : [] };
+  return { linkedIds, more: learned && !timeIsUp(visit) ? await searchByRemoteLink(visit, [confluenceLink(learned, pageId)]) : [] };
 }
 
 async function linkedTicketIds(visit: Visit, page: Page, keysInBody: string[]): Promise<string[]> {
@@ -332,6 +332,11 @@ export async function findItems(visit: Visit, page: Page, sentences: string[], a
       ...pages.map((found) => pageEntry(found, page.site, owners[found.id])),
     ].map((entry) => [entry.item.id, entry]),
   );
+  // A ticket linked from here stays one of AI's finds, so it can still be unlinked here.
+  for (const id of answeredAs('linked')) {
+    const entry = loaded.get(id);
+    if (entry) entry.item = { ...entry.item, source: 'found', answer: 'linked' };
+  }
   const load = (ids: string[]) => ids.flatMap((id) => loaded.get(id) ?? []);
   const ofTickets = (list: any[]) => list.map(({ id }) => 'jira:' + id);
   // AI chose its picks by their meaning, so they go before the ones that only share a word.

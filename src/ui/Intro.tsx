@@ -96,13 +96,22 @@ export function useIntro({ has, ready, still }: { has: boolean; ready: boolean; 
 
 type Piece = PageBlock & { parts: (string | Sentence)[] };
 
-/** Finds the sentences in the page. When one is not there word for word, the decision stands alone. */
-function pieces(blocks: PageBlock[], sentences: Sentence[]): Piece[] {
+/** Finds the sentences in the page, first below the heading of the decision, because a summary above it can repeat them. */
+export function pieces(blocks: PageBlock[], sentences: Sentence[]): Piece[] {
+  const heading = blocks.findIndex(({ kind, text }) => kind === 'heading' && /^[\d.)\s]*(decision|outcome)[\s:]*(outcome)?[\s:]*$/i.test(text));
+  return piecesFrom(heading, blocks, sentences) ?? piecesFrom(0, blocks, sentences) ?? [
+    // A sentence is not there word for word, so the decision stands alone.
+    { kind: 'heading', text: 'Decision', parts: ['Decision'] },
+    { kind: 'text', text: '', parts: sentences.flatMap((sentence) => [sentence, ' ']) },
+  ];
+}
+
+function piecesFrom(start: number, blocks: PageBlock[], sentences: Sentence[]): Piece[] | null {
   const left = [...sentences];
-  const found = blocks.map((block): Piece => {
+  const found = blocks.map((block, n): Piece => {
     const parts: Piece['parts'] = [];
     let rest = block.text;
-    while (block.kind !== 'heading' && left[0]) {
+    while (n >= start && block.kind !== 'heading' && left[0]) {
       const at = rest.indexOf(left[0].text);
       if (at < 0) break;
       parts.push(rest.slice(0, at), left[0]);
@@ -110,11 +119,7 @@ function pieces(blocks: PageBlock[], sentences: Sentence[]): Piece[] {
     }
     return { ...block, parts: [...parts, rest].filter(Boolean) };
   });
-  if (left.length === 0) return found;
-  return [
-    { kind: 'heading', text: 'Decision', parts: ['Decision'] },
-    { kind: 'text', text: '', parts: sentences.flatMap((sentence) => [sentence, ' ']) },
-  ];
+  return left.length === 0 ? found : null;
 }
 
 /** The page as it stands, with the letters the app gives to the sentences of the decision. */

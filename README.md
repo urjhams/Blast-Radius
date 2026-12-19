@@ -39,6 +39,7 @@ npm run dev          # the screen with sample data, no Atlassian site needed
 npm run check        # types, unit tests and build
 npm run test:screen  # the screen in Chrome
 npm run forge -- deploy -e development
+npm run forge -- install -e development   # choose Confluence, then connect Jira
 ```
 
 [The design](DESIGN.md), [the specs](docs/SPECS.md) and [the plan](docs/PLAN.md) are in this repository.

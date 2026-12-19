@@ -7,7 +7,7 @@ import { decisionSentences, letteredSentences } from '../core/sentences';
 import { textToAdf } from '../core/text';
 import type { Calls, PostOutcome, Reply } from '../shared/api';
 import { LETTERS, type Decision, type Item, type Result } from '../shared/types';
-import { findItems, jiraConnected, ownLinkId, readPage, updatedOn } from './find';
+import { findItems, jiraConnected, ownLinkId, readPage, readPages, readTickets, updatedOn } from './find';
 import type { Products } from './products';
 import { createSample, linkTicket, readSample, removeSample, sampleLink, savedSampleAnswer } from './sample';
 import { badInput, eachOf, ignore, isRefused, needsConsent, Problem, readId, readText, statusOf, timeIsUp, within, type Visit } from './shared';
@@ -70,6 +70,16 @@ async function readShown(visit: Visit, pageId: string): Promise<{ decision: Deci
   return { decision, items: [...items.values()], ruledOut: [...(saved?.ruledOut ?? []), ...(run?.ruledOut ?? [])] };
 }
 
+/** Rights change after a check, so a saved result leaves out what this person can no longer open. */
+async function onlyReadable(visit: Visit, result: Result): Promise<Result> {
+  const all = [...result.items, ...(result.ruledOut ?? [])];
+  const idsOf = (kind: Item['kind']) => all.filter((item) => item.kind === kind).map(({ id }) => id.slice(5));
+  const [tickets, pages] = await Promise.all([readTickets(visit, idsOf('jira')), readPages(visit, idsOf('page'))]);
+  const readable = new Set([...tickets.map(({ id }) => 'jira:' + id), ...pages.map(({ id }) => 'page:' + id)]);
+  const keep = (items: Item[]) => items.filter(({ id }) => readable.has(id));
+  return { ...result, items: keep(result.items), ruledOut: keep(result.ruledOut ?? []) };
+}
+
 const usageKey = () => keys.usage(new Date().toISOString().slice(0, 10));
 
 async function open(visit: Visit, _input: Input, context: any): Promise<Data<'open'>> {
@@ -79,7 +89,8 @@ async function open(visit: Visit, _input: Input, context: any): Promise<Data<'op
   const pageId = readId(String(content.id));
   const [connected, { decision, storage }] = await Promise.all([jiraConnected(visit), readPage(visit, pageId)]);
   const saved = await readResult(visit, pageId);
-  return { place: 'page', jiraConnected: connected, decision, sentences: letteredSentences(storage), saved: saved?.decision.version === decision.version ? saved : null };
+  const current = connected && saved?.decision.version === decision.version ? await onlyReadable(visit, saved) : null;
+  return { place: 'page', jiraConnected: connected, decision, sentences: letteredSentences(storage), saved: current };
 }
 
 async function start(visit: Visit, input: Input): Promise<Data<'start'>> {

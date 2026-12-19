@@ -28,8 +28,11 @@ export type Answers = Record<string, Item['answer']>;
 export const batchesOf = <T>(list: T[]): T[][] =>
   Array.from({ length: Math.ceil(list.length / BATCH_SIZE) }, (_, n) => list.slice(n * BATCH_SIZE, (n + 1) * BATCH_SIZE));
 
+/** By people in Jira or Confluence, or by someone who pressed Link it here. */
+const isLinked = ({ source, answer }: Item): boolean => source === 'linked' || answer === 'linked';
+
 /** An unchecked candidate keeps waiting: without a quote we may not claim that it relies on the decision. */
-const notChecked = (item: Item): Item => (item.source === 'linked' ? { ...item, state: 'failed' } : item);
+const notChecked = (item: Item): Item => (isLinked(item) ? { ...item, state: 'failed' } : item);
 
 export function judgeBatch(items: Item[], texts: string[], verdicts: Map<number, Verdict>, topics: Batch['topics']): Batch {
   const batch: Batch = { items: [], dropped: [], notAffected: 0, topics };
@@ -47,9 +50,9 @@ export function judgeBatch(items: Item[], texts: string[], verdicts: Map<number,
     const { confidence, reason } = verdict;
     // A guess is for a person to decide, so it never counts as affected.
     const impact = verdict.impact === 'affected' && confidence === 'low' ? 'review' : verdict.impact;
-    if (impact === 'not_affected' || (!evidence.length && item.source === 'found')) {
+    if (impact === 'not_affected' || (!evidence.length && !isLinked(item))) {
       batch.dropped.push(item.id);
-      if (item.source === 'linked') batch.notAffected++;
+      if (isLinked(item)) batch.notAffected++;
     } else if (!evidence.length) {
       const help = 'We could not match a quote, so check this one yourself.';
       batch.items.push({ ...item, state: 'checked', impact: 'review', confidence: 'low', evidence, reason: help });
@@ -68,7 +71,7 @@ export function mergeBatches(items: Item[], stored: Batch, newer: Batch): Batch 
   return {
     items: items.flatMap(({ id }) => (dropped.has(id) ? [] : (latest.get(id) ?? []))),
     dropped: [...dropped],
-    notAffected: items.filter(({ id, source }) => source === 'linked' && dropped.has(id)).length,
+    notAffected: items.filter((item) => isLinked(item) && dropped.has(item.id)).length,
     topics: stored.topics.length ? stored.topics : newer.topics,
   };
 }
@@ -82,7 +85,7 @@ export function joinResult(run: Run, batches: (Batch | undefined)[], answers: An
   const items = batchesOf(run.items).flatMap((batch, n) => batches[n]?.items ?? (finished ? batch.map(notChecked) : batch));
   const topics = batches[0]?.topics ?? [];
   const dropped = new Set(batches.flatMap((batch) => batch?.dropped ?? []));
-  const notAffectedKeys = run.items.filter(({ id, source }) => source === 'linked' && dropped.has(id)).map(({ key }) => key);
+  const notAffectedKeys = run.items.filter((item) => isLinked(item) && dropped.has(item.id)).map(({ key }) => key);
   return {
     decision: run.decision,
     sentences: run.sentences.map((sentence) => ({ ...sentence, ...topics.find((topic) => topic.id === sentence.id) })),

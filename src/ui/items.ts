@@ -2,7 +2,7 @@ import type { Decision, Item, Letter, Result, Sentence } from '../shared/types';
 
 /** Items a person ruled out are gone, and a found item waits until AI has checked it. */
 export const isShown = (item: Item) =>
-  item.answer !== 'not_related' && (item.source === 'linked' || item.state === 'checked');
+  item.answer !== 'not_related' && (item.source === 'linked' || item.answer === 'linked' || item.state === 'checked');
 export const isNeverLinked = (item: Item) => item.source === 'found' && item.answer === null;
 export const isAffected = (item: Item) => item.state === 'checked' && item.impact === 'affected';
 export const needsReview = (item: Item) => item.state === 'checked' && item.impact === 'review';

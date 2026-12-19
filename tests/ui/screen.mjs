@@ -542,7 +542,7 @@ const scenarios = {
     check('no empty map while loading, something moves, and it can be closed', await first.run("[document.querySelectorAll('.disc, .rim').length, document.getAnimations().some((a) => a.effect.target.matches('.ripple')), document.querySelectorAll('header .close').length]"), [0, true, 1]);
     await first.until("document.querySelectorAll('.sentence').length === 4");
     check('BH-002 sentences within 3 s', Date.now() - started < 3000);
-    await first.until("document.body.innerText.includes('AI is reading 60 items') && ['wave', 'slide'].every((name) => document.getAnimations().some((a) => a.animationName === name && a.playState === 'running'))");
+    await first.until("document.body.textContent.includes('AI is reading 60 items') && ['wave', 'slide'].every((name) => document.getAnimations().some((a) => a.animationName === name && a.playState === 'running'))");
     await first.until("document.querySelector('.filters') && !document.querySelector('.landing') && /Checked (8|16|24|32|40|48) of 60/.test(document.body.innerText)");
     check('BH-003 counts fill in', await first.run("+document.querySelector('.filters strong').textContent > 0"));
     check('BH-003 the map while checking', (await first.run(AUDIT)).lowTargets, []);

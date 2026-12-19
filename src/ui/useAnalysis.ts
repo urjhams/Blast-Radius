@@ -43,13 +43,15 @@ export function useAnalysis() {
 
   async function open() {
     setState(START);
-    const seen = readPage().then((page) => {
-      if (!page?.sentences.length) return;
+    let answered = false;
+    // Only a head start: the opening never waits for it.
+    void readPage().then((page) => {
+      if (answered || !page?.sentences.length) return;
       const decision = { pageId: page.id, title: page.title, url: '', meta: '', version: 0, isSample: false };
       change({ page, decision, result: { ...NOTHING_YET, decision, sentences: page.sentences } });
     });
     const reply = await calls.open();
-    await seen;
+    answered = true;
     // What was read for the opening makes way for the answer.
     change({ decision: null, result: null });
     if (!reply.ok) return change({ step: 'stopped', problem: reply });
@@ -125,7 +127,7 @@ export function useAnalysis() {
       if (!old.result) return old;
       const unchecked = new Set(old.result.items.filter((item) => item.state !== 'checked').map((item) => item.id));
       const done = [...items.filter((item) => item.state === 'checked').map((item) => item.id), ...dropped].filter((id) => unchecked.has(id));
-      const droppedKeys = old.result.items.filter((item) => dropped.includes(item.id) && item.source === 'linked').map((item) => item.key);
+      const droppedKeys = old.result.items.filter((item) => dropped.includes(item.id) && (item.source === 'linked' || item.answer === 'linked')).map((item) => item.key);
       return {
         ...old,
         checked: old.checked + done.length,

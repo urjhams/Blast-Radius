@@ -616,7 +616,7 @@ button:focus-visible .title {
 }
 
 /* Opening: the decision as it stands on the page, then its sentences fly to the left column */
-.intro .decision {
+.intro :is(.decision, .result) {
   visibility: hidden;
 }
 /* The column must not cut off what flies into it. */
@@ -639,6 +639,7 @@ button:focus-visible .title {
   border-radius: 10px 10px 0 0;
   background: var(--paper);
   color: var(--print);
+  overflow-wrap: anywhere;
   font-family: 'Atlassian Sans', ui-sans-serif, -apple-system, 'Segoe UI', Ubuntu, 'Helvetica Neue', sans-serif;
   animation: appear 300ms ease-out both;
 }
