@@ -110,10 +110,10 @@ export function ItemList({ result, checking, picked, filter, onAllItems, onDetai
             {ruledOut.map((item) => (
               <li key={item.id}>
                 <Marker item={item} />
-                <p>
-                  <span className="title">{item.title}</span>
-                  <span className="where">{whereFrom(item, result.decision)}</span>
-                </p>
+                <div>
+                  <p className="title">{item.title}</p>
+                  <p className="where">{whereFrom(item, result.decision)}</p>
+                </div>
                 <p className="quote">{item.evidence[0] ? `“${item.evidence[0].quote}”` : ''}</p>
                 <div className="row-state">
                   <div className="answers">

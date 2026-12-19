@@ -181,6 +181,7 @@ const scenarios = {
     await out.settle();
     check('what was ruled out is at the end of the list', await out.run(text('section[aria-label="Not related"] h3')), 'Marked as not related');
     check('ruled out, what it looks like', await out.run(AUDIT), CLEAN);
+    check('ruled out, the key is below the title', await out.run("(() => { const [a, b] = ['.title', '.where'].map((c) => document.querySelector('section[aria-label=\"Not related\"] ' + c).getBoundingClientRect()); return b.top >= a.bottom - 1 && a.left === b.left; })()"));
     await out.click('section[aria-label="Not related"] button');
     await out.settle();
     check('and can be brought back', await out.run(`[${total('section[aria-label="Not related"]')}, ${text('#list-title')}]`), [0, '40 items']);
