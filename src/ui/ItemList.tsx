@@ -117,8 +117,8 @@ export function ItemList({ result, checking, picked, filter, onDetail, onAnswer 
                 <p className="quote">{item.evidence[0] ? `“${item.evidence[0].quote}”` : ''}</p>
                 <div className="row-state">
                   <div className="answers">
-                    <button type="button" className="button" onClick={() => onAnswer(item, 'undo')}>
-                      Bring it back
+                    <button type="button" className="button" aria-label={`Undo: ${item.title}`} onClick={() => onAnswer(item, 'undo')}>
+                      Undo
                     </button>
                   </div>
                 </div>

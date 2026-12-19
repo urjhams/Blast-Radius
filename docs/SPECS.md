@@ -183,7 +183,7 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | BH-004 | Opened again on the same page version | The saved result shows at once with its date and "Check again" |
 | BH-005 | Something nobody linked was found | The first one is open with no click needed: its quote in the panel, the reason and two buttons in the column next to it. One click opens another |
 | BH-006 | Link it | Jira gets a link to the page, the item flies into the circle, Undo removes it. Later, "Unlink" does the same from the circle or the list |
-| BH-007 | Not related | It leaves and stays away next time. Undo brings it back, and later "Bring it back" at the end of the list, where the map leads to |
+| BH-007 | Not related | It leaves and stays away next time. It waits under "Not related" at the foot of the panel and at the end of the list, and each item there has its own Undo, at any time |
 | BH-008 | A ball is picked | One camera move into that sentence. Escape or "see all" goes back |
 | BH-009 | What if this changes | Affected items light up, the plan fills in, nothing is saved |
 | BH-010 | Draft comments | Editable texts with checkboxes. Nothing posted until "Post 4 comments". Then a result per item with its link. A comment about the same sentence is not offered again, also after the page is opened again |

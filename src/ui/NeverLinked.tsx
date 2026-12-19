@@ -48,7 +48,7 @@ export function NeverLinked(props: Props) {
 
   return (
     <section className="never-linked" aria-labelledby="never-linked-title">
-      <div className="panel-frame" style={{ height: (items.length > 0 ? props.panelBottom : 250) - PANEL.y }} />
+      <div className="panel-frame" style={{ height: props.panelBottom - PANEL.y }} />
       <h2
         id="never-linked-title"
         tabIndex={-1}

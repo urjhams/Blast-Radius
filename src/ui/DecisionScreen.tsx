@@ -230,7 +230,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     return posted[postedKey(item)] ?? (before && { itemId: item.id, ok: true, url: before.url });
   };
 
-  const notRelated = result ? [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related').length : 0;
+  const notRelated = result ? [...result.items, ...(result.ruledOut ?? [])].filter((item) => item.answer === 'not_related') : [];
 
   const stage = !result ? (
     <Notice key="stage" code={problem!.code} onTryAgain={analysis.open} />
@@ -293,6 +293,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         onDetail={showDetail}
         onMore={showList}
         notRelated={notRelated}
+        onUndo={(item) => answer(item, 'undo')}
         onNotRelated={() => {
           showList(null);
           focusNext.current = () => {

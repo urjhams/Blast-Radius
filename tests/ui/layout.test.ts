@@ -14,6 +14,7 @@ import {
   ZOOM,
   gapFor,
   glowRadius,
+  asideHeight,
   hotRadius,
   linesNeeded,
   panelRows,
@@ -131,6 +132,18 @@ test('panel: whichever item is open, nothing overlaps, the order stays, and ever
         expect(panel.bottom).toBeLessThanOrEqual(STAGE.height);
         inside.forEach((b) => expect(b.bottom).toBeLessThanOrEqual(panel.bottom));
       }
+});
+
+test('panel: the group of set aside items fits below the rows, open or closed', () => {
+  for (const aside of [1, 3, 4, 40])
+    for (const isOpen of [false, true])
+      for (let count = 1; count <= 14; count += 1)
+        for (let openAt = 0; openAt < count; openAt += 1) {
+          const room = asideHeight(aside, isOpen);
+          const panel = panelRows(words(count, openAt % 3), openAt, room);
+          checkRows(panel, count, openAt).forEach((b) => expect(b.bottom).toBeLessThanOrEqual(panel.bottom));
+          expect(panel.bottom + room).toBeLessThanOrEqual(STAGE.height);
+        }
 });
 
 test('panel: 60 items with 14 never linked show 6 and "8 more in the list"', () => {

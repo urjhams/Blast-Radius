@@ -86,7 +86,7 @@ On a wide window the outer columns grow with it, up to 380. At 1280 px they shri
 - The first item in the panel is open: a frame around it, and its quote below its name. Nothing else. One press opens another item.
 - **The panel points, the result column explains.** There stand the state, the two buttons, the reason and every sentence the item relies on. Only the words change from item to item, so **the buttons never move** while someone works through the list. Two lines are kept free for the name. A longer name pushes the buttons down.
 - One plain dashed curve in `--ai` runs from the open item to a small dashed gap in the glow of the sentence it belongs to. It may pass behind another circle. Dashed always means never linked.
-- An item marked as not related leaves the map. "2 not related, in the list" below the panel leads to all of them, and each has "Bring it back".
+- An item marked as not related leaves the map and moves to "Not related, 2" at the foot of the same panel. One press opens the group in place, and each item there has its own Undo. After three it says "1 more in the list". The list has the same group at its end.
 - A linked item stays in its gap as a solid ring. Pressing it shows the item with "Unlink", so every link can be taken back at any time, not only the latest. The list has the same button.
 - "2 of 5 answered" with its bar stands at the bottom edge of the window, on the map and in the list.
 - At most 6 items show. Then "8 more in the list", which opens the list filtered to never linked.

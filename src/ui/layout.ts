@@ -76,6 +76,11 @@ export function linesNeeded(text: string, charactersPerLine: number, most = 2) {
 
 export const MORE_HEIGHT = 44;
 
+/** The group at the foot of the panel: its heading, up to three rows, and the way to the rest. */
+export const ASIDE = { heading: 48, row: 54, most: 3 };
+export const asideHeight = (count: number, open: boolean) =>
+  count === 0 ? 0 : ASIDE.heading + (open ? ASIDE.row * Math.min(count, ASIDE.most) + (count > ASIDE.most ? MORE_HEIGHT : 0) + 6 : 0);
+
 export interface Words {
   title: string;
   quote: string;

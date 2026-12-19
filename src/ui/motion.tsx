@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
-const EASE = 'cubic-bezier(0.25, 0.75, 0.15, 1)';
-const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const EASE = 'cubic-bezier(0.25, 0.75, 0.15, 1)';
+export const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Rows with data-row that stay glide to their new place, and new ones fade in, so nothing jumps. */
 export function useGlide(box: RefObject<HTMLElement | null>) {

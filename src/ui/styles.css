@@ -1019,7 +1019,9 @@ button:focus-visible .title {
   border: 1.5px solid var(--line);
   border-radius: 14px;
   background: var(--panel);
-  transition: opacity 250ms;
+  transition:
+    opacity 250ms,
+    height var(--switch) var(--ease);
 }
 .zoomed .panel-frame {
   opacity: 0;
@@ -1116,10 +1118,80 @@ button:focus-visible .title {
 .never-linked li .where {
   -webkit-line-clamp: 1;
 }
+/* Set aside, at the foot of the panel */
 .not-related {
-  left: 584px;
+  position: absolute;
+  left: 552px;
+  top: 0;
   z-index: 2;
+  width: 266px;
+  border-top: 1px solid var(--line);
+  transition: transform var(--switch) var(--ease);
+}
+.not-related .toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 10px 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.not-related .count {
+  display: inline-block;
+  animation: pop 320ms ease-out 260ms;
+}
+.not-related .toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transition: transform var(--switch) var(--ease);
+}
+.not-related [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.not-related li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  animation: appear 200ms ease-out 80ms both;
+}
+.not-related .name {
+  flex: 1;
+  min-width: 0;
+}
+.not-related li span span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.not-related li .title {
+  font-size: 17px;
+  line-height: 22px;
+}
+.not-related li .where {
   color: var(--ink2);
+}
+.not-related .more {
+  padding-left: 8px;
+}
+.traveller {
+  position: absolute;
+  left: 584px;
+  top: 0;
+  z-index: 3;
+  width: 230px;
+  overflow: hidden;
+  font-family: var(--narrow);
+  font-size: 19px;
+  line-height: 23px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
 }
 .never-linked > .more {
   left: 0;

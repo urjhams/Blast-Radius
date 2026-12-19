@@ -6,10 +6,10 @@ import {
   CORE,
   FRAME,
   LABEL,
-  MORE_HEIGHT,
   SLOT,
   STAGE,
   ZOOM,
+  asideHeight,
   cameraIn,
   cameraOut,
   glowRadius,
@@ -24,6 +24,7 @@ import {
 } from './layout';
 import { Marker, ringSplit } from './marks';
 import { NeverLinked, cssVars, gapOf } from './NeverLinked';
+import { NotRelated } from './NotRelated';
 
 export type Change = Letter | 'all' | null;
 
@@ -50,8 +51,9 @@ interface Props {
   onOpen: (item: Item) => void;
   onDetail: (item: Item) => void;
   onMore: (filter: Filter) => void;
-  /** Items marked as not related. They leave the map, so this is the way back to them. */
-  notRelated: number;
+  /** Items marked as not related. They leave the map and wait at the foot of the panel. */
+  notRelated: Item[];
+  onUndo: (item: Item) => void;
   onNotRelated: () => void;
 }
 
@@ -71,7 +73,10 @@ export function Stage(props: Props) {
   const openAt = open ? toAnswer.indexOf(open) : -1;
   const words = toAnswer.map((item) => ({ title: item.title, quote: evidenceFor(item, picked)?.quote ?? '' }));
   const foundHere = picked ? found.filter((item) => reliesOn(item, picked)) : found;
-  const panel = panelRows(words, openAt, props.notRelated > 0 ? MORE_HEIGHT : 0);
+  const [asideOpen, setAsideOpen] = useState(false);
+  const aside = asideHeight(props.notRelated.length, asideOpen);
+  const panel = panelRows(words, openAt, aside);
+  const asideTop = toAnswer.length > 0 ? panel.bottom : 250;
   const right = picked ? zoomRightRows(words, openAt, foundHere.length) : panel;
   const openY = (right.rows.find((row) => row.index === openAt)?.y ?? SLOT.top) + SLOT.markerDrop;
   const linked = items.filter((item) => !isNeverLinked(item));
@@ -247,17 +252,24 @@ export function Stage(props: Props) {
         rows={right.rows}
         hidden={right.hidden}
         moreY={right.moreY}
-        panelBottom={panel.bottom}
+        panelBottom={asideTop + aside}
         picked={picked}
         filter={filter}
         checking={checking}
         onOpen={props.onOpen}
         onMore={() => props.onMore('never')}
       />
-      {!picked && props.notRelated > 0 && (
-        <button type="button" className="more not-related" style={{ top: toAnswer.length > 0 ? panel.bottom : 250 }} onClick={props.onNotRelated}>
-          {props.notRelated} not related, in the list
-        </button>
+      {!picked && (
+        <NotRelated
+          decision={decision}
+          items={props.notRelated}
+          top={asideTop}
+          openY={openY - SLOT.markerDrop}
+          open={asideOpen}
+          onToggle={() => setAsideOpen(!asideOpen)}
+          onUndo={props.onUndo}
+          onMore={props.onNotRelated}
+        />
       )}
 
       {changing && (

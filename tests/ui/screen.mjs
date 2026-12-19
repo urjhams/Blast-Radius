@@ -26,7 +26,7 @@ const AUDIT = `(() => {
   const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const edge = stage?.getBoundingClientRect();
   const problems = [];
-  const groups = !stage ? [] : [...stage.querySelectorAll('.topic, .ball, .core, .caption, .never-linked li, .never-linked h2, .never-linked > p, .close-up li .name, .close-up h2, .more:not(.caption *), .in-glow')]
+  const groups = !stage ? [] : [...stage.querySelectorAll('.topic, .ball, .core, .caption, .never-linked li, .never-linked h2, .never-linked > p, .close-up li .name, .close-up h2, .more:not(.caption *), .not-related .toggle, .not-related li, .in-glow')]
     .filter(seen)
     .map((group) => {
       const name = group.className + ' ' + group.textContent.slice(0, 24);
@@ -194,15 +194,31 @@ const scenarios = {
       await several.settle();
       await new Promise((done) => setTimeout(done, 520));
     }
-    check('the map says where the not related ones are', await several.run(text('.not-related')), '3 not related, in the list');
+    check('set aside items wait at the foot of the panel', await several.run(`[${text('.not-related')}, ${total('.not-related li')}]`), ['Not related, 3', 0]);
     check('not related on the map, what it looks like', await several.run(AUDIT), CLEAN);
-    await several.click('.not-related');
+    await several.click('.not-related .toggle');
+    await several.settle();
+    check('one press shows each with its own Undo', await several.run(`[${total('.not-related li .button')}, ${total('.stage')}]`), [3, 1]);
+    check('the open group, what it looks like', await several.run(AUDIT), CLEAN);
+    await several.click('.not-related li:first-child .button');
+    check('the title travels back', await several.run("document.getAnimations().some((a) => a.effect.target.matches('.traveller'))"));
+    await several.settle();
+    check('the first one comes back on the map, not the latest', await several.run(`[${text('.note p')}, ${text('.not-related .toggle')}, ${text('#never-linked-title')}, ${text('.never-linked li.open .title')}]`), ['OPS-19 is back.', 'Not related, 2', 'Never linked, 3', 'Alert on events table bloat']);
+    await several.settle();
+    for (let i = 0; i < 2; i += 1) {
+      await new Promise((done) => setTimeout(done, 520));
+      await several.click('.detail .button >> Not related');
+      await several.settle();
+    }
+    check('more than three lead to the list', await several.run(`[${total('.not-related li')}, ${text('.not-related .more')}]`), [3, '1 more in the list']);
+    check('a full group, what it looks like', await several.run(AUDIT), CLEAN);
+    await several.click('.not-related .more');
     check('the list slides in', await several.run("document.getAnimations().some((a) => a.animationName === 'enter')"));
     await several.settle();
-    check('it leads to them', await several.run(`[document.activeElement.id, ${total('section[aria-label="Not related"] li')}]`), ['not-related-title', 3]);
+    check('it leads to them', await several.run(`[document.activeElement.id, ${total('section[aria-label="Not related"] li')}]`), ['not-related-title', 4]);
     await several.click('section[aria-label="Not related"] li:first-of-type button');
     await several.settle();
-    check('any of them comes back, not only the latest', await several.run(`[${text('.note p')}, ${total('section[aria-label="Not related"] li')}]`), ['OPS-19 is back.', 2]);
+    check('any of them comes back, not only the latest', await several.run(`[${text('.note p')}, ${total('section[aria-label="Not related"] li')}]`), ['OPS-19 is back.', 3]);
     await leave(several, 'several not related');
 
     const zoomed = await visit(open, '?items=120');
@@ -543,6 +559,8 @@ const scenarios = {
     await first.until("document.querySelectorAll('.sentence').length === 4");
     check('BH-002 sentences within 3 s', Date.now() - started < 3000);
     await first.until("document.body.textContent.includes('AI is reading 60 items') && ['wave', 'slide'].every((name) => document.getAnimations().some((a) => a.animationName === name && a.playState === 'running'))");
+    // Ends the reading, so the map is there while the checks still run.
+    await first.key('Escape');
     await first.until("document.querySelector('.filters') && !document.querySelector('.landing') && /Checked (8|16|24|32|40|48) of 60/.test(document.body.innerText)");
     check('BH-003 counts fill in', await first.run("+document.querySelector('.filters strong').textContent > 0"));
     check('BH-003 the map while checking', (await first.run(AUDIT)).lowTargets, []);
