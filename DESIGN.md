@@ -22,8 +22,9 @@ Two themes follow the Confluence setting. Never use a raw hex in a component.
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `--bg` | #0B1F47 | #F3F6FC | page |
+| `--glow` | #16366F | #FFFFFF | soft light behind the stage |
 | `--panel` | #0F2856 | #FFFFFF | hover |
-| `--circle` | #1B3C78 | #FFFFFF | sentence arcs and the bands that hold linked items |
+| `--circle` | #28509A | #DFE8F8 | sentence arcs and the bands that hold linked items |
 | `--line` | #3D5A97 | #B4C3E0 | borders, dividers, branches, tracks, the picked sentence |
 | `--ink` | #F3F7FF | #0F2657 | main text |
 | `--ink2` | #B4C6EA | #4A5F8C | secondary text |
@@ -35,7 +36,7 @@ Two themes follow the Confluence setting. Never use a raw hex in a component.
 | `--rev` | #8FC1FF | #2F6FD0 | needs review |
 | `--ai` | #FFF3A0 | #5B2A86 | found by AI, never linked |
 
-Text contrast, worst case across page, panel and circle: 4.7 dark (hit on circle) and 4.5 light (rev on page). The floor is 4.5.
+Text contrast, worst case across page, glow and panel: 5.2 dark (hit on glow) and 4.5 light (rev on page). The floor is 4.5. Dots on the bands are shapes, so their floor is 3.
 
 **Colour never works alone.** Each state also has a shape and a word:
 
@@ -117,7 +118,7 @@ CSS only. Transforms and opacity only, with two exceptions: the highlight of a b
 | Moment | What moves | Time |
 |---|---|---|
 | Opening the app | the page stands there as in Confluence, its sentences get their letters, then the title and the sentences fly to the left column. A press or a key ends the reading | 1700 ms at least, loading included, then 1100 ms |
-| Loading | a light runs over the empty places of the wheel, with one line that says what is going on. Over the page it stands where the real wheel will be. No empty map | 1800 ms, until there is a result |
+| Loading | a light runs over the empty places of the wheel, with one line that says what is going on. Once the page shows, only the line of words stays. No empty map | 1800 ms, until there is a result |
 | Opening | dots and names arrive clockwise, after the sentences have landed | about 1200 ms, once |
 | Pick a sentence, or back | the whole wheel turns and stretches in one move, names fade in at their new size | 700 ms, names until 800 ms |
 | What if this changes | the arc turns `--hot`, branches light in order | 200 ms, then 45 ms per item, 976 ms at most |

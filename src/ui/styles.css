@@ -1,8 +1,9 @@
 :root {
   color-scheme: light;
   --bg: #f3f6fc;
+  --glow: #ffffff;
   --panel: #ffffff;
-  --circle: #ffffff;
+  --circle: #dfe8f8;
   --line: #b4c3e0;
   --ink: #0f2657;
   --ink2: #4a5f8c;
@@ -23,8 +24,9 @@
 :root[data-color-mode='dark'] {
   color-scheme: dark;
   --bg: #0b1f47;
+  --glow: #16366f;
   --panel: #0f2856;
-  --circle: #1b3c78;
+  --circle: #28509a;
   --line: #3d5a97;
   --ink: #f3f7ff;
   --ink2: #b4c6ea;
@@ -104,7 +106,7 @@ a {
   padding: 10px 24px 6px;
   font: 400 16px/22px Saira, sans-serif;
   color: var(--ink);
-  background: var(--bg);
+  background: radial-gradient(880px 640px at 49% 50%, var(--glow) 0%, var(--bg) 100%) var(--bg);
 }
 header {
   display: flex;
@@ -832,22 +834,6 @@ button:focus-visible .title {
   align-content: end;
   padding-bottom: 28px;
   pointer-events: none;
-}
-/* As large as the real wheel and in the same place, so its items arrive where the light ran. */
-.reading .blank-wheel {
-  position: absolute;
-  left: calc(50% - 200px);
-  top: 202px;
-  width: 400px;
-  height: 400px;
-}
-.reading .blank-wheel > circle {
-  display: none;
-}
-@media (max-height: 879px) {
-  .reading .blank-wheel {
-    top: 162px;
-  }
 }
 .reading .loading p {
   padding: 9px 18px;

@@ -90,7 +90,7 @@ const AUDIT = `(() => {
 })()`;
 const CLEAN = { problems: [], smallTextBelow12: null, lowTargets: [], scrollsSideways: false };
 
-/** Every text colour against every surface it can stand on. */
+/** Every text colour against every surface it can stand on. The arcs and bands (--circle) hold plain text and dots, and a dot needs 3 instead of 4.5. */
 const CONTRAST = `(() => {
   const style = getComputedStyle(document.documentElement);
   const light = (name) => {
@@ -99,8 +99,10 @@ const CONTRAST = `(() => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const ratio = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const surfaces = ['--bg', '--panel', '--circle'];
-  const pairs = [...['--ink', '--ink2', '--ai', '--hit', '--rev'].flatMap((c) => surfaces.map((s) => [c, s])), ['--ink', '--disc'], ['--onhot', '--hot'], ['--onact', '--act'], ['--onact', '--ink2']];
+  const surfaces = ['--bg', '--glow', '--panel'];
+  const pairs = [...['--ink', '--ink2', '--ai', '--hit', '--rev'].flatMap((c) => surfaces.map((s) => [c, s])), ['--ink', '--circle'], ['--ink', '--line'], ['--ink', '--disc'], ['--onhot', '--hot'], ['--onact', '--act'], ['--onact', '--ink2']];
+  const dots = ['--hit', '--rev'].map((c) => ratio(c, '--circle'));
+  if (Math.min(...dots) < 3) return ['a dot on --circle', +Math.min(...dots).toFixed(2)];
   return pairs.map(([a, b]) => [a + ' on ' + b, +ratio(a, b).toFixed(2)]).sort((p, q) => p[1] - q[1])[0];
 })()`;
 
@@ -391,6 +393,7 @@ const scenarios = {
 
     const slow = await open(`${address}?state=first&open=2000`);
     await slow.until("document.querySelectorAll('.sheet .said').length === 4");
+    check('no loading animation over the page', await slow.run("document.querySelector('.blank-wheel')"), null);
     check('the page shows before the resolver answers', await slow.run("(window.sheet = document.querySelector('.sheet'), document.querySelector('.loading').textContent)"), 'Reading the decision on this page');
     await slow.until("document.querySelector('.loading')?.textContent === 'Finding what relies on this decision'");
     check('and stays in place when it does', await slow.run('window.sheet.isConnected'));
@@ -576,8 +579,9 @@ const scenarios = {
     const first = await open(`${address}?state=first&items=60`);
     const started = Date.now();
     await first.until("document.querySelector('.loading')?.textContent === 'Opening the page'");
+    check('something moves until the page shows', await first.run("document.getAnimations().some((a) => a.effect.target.matches('.place'))"));
     await first.until("document.querySelector('.loading')?.textContent === 'Finding what relies on this decision' && document.querySelectorAll('.sentence').length === 4");
-    check('no empty map while loading, something moves, and it can be closed', await first.run("[document.querySelectorAll('.wheel').length, document.getAnimations().some((a) => a.effect.target.matches('.place')), document.querySelectorAll('header .close').length]"), [0, true, 1]);
+    check('no empty map while loading, and it can be closed', await first.run("[document.querySelectorAll('.wheel').length, document.querySelectorAll('header .close').length]"), [0, 1]);
     await first.until("document.querySelectorAll('.sentence').length === 4");
     check('BH-002 sentences within 3 s', Date.now() - started < 3000);
     await first.until("document.body.textContent.includes('AI is reading 60 items') && ['wave', 'slide'].every((name) => document.getAnimations().some((a) => a.animationName === name && a.playState === 'running'))");

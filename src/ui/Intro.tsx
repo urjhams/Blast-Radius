@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Decision, PageBlock, PageView, Sentence } from '../shared/types';
-import { Loading } from './Loading';
 
 /** Long enough to see where the sentences come from. A press or a key ends it earlier. */
 const READING = 1700;
@@ -154,7 +153,10 @@ export function Sheet({ page, decision, sentences, checking }: { page: PageView 
           );
         })}
       </div>
-      <Loading text={checking ? 'Finding what relies on this decision' : 'Reading the decision on this page'} />
+      {/* No animation here: the page itself shows that the app is nearly there. */}
+      <div className="loading" role="status">
+        <p>{checking ? 'Finding what relies on this decision' : 'Reading the decision on this page'}</p>
+      </div>
     </section>
   );
 }
