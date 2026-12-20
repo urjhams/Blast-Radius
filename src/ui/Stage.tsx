@@ -56,7 +56,7 @@ const press = (go: () => void) => ({
 export function Stage({ result, checking, picked, changing, play, filter, current, arriving, landing, onPick, onOpen, onDetail, onMore }: Props) {
   const { sentences } = result;
   const items = result.items.filter(isShown);
-  const unplaced = items.filter((item) => item.evidence.length === 0);
+  const unplaced = picked ? [] : items.filter((item) => item.evidence.length === 0 && passes(item, filter));
   const counted = items.filter((item) => passes(item, filter) && (!picked || reliesOn(item, picked)));
   const checked = counted.filter((item) => item.state === 'checked');
 

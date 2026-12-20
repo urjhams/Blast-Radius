@@ -56,6 +56,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const [tickets, setTickets] = useState<Record<string, TicketOutcome>>({});
   const [posting, setPosting] = useState(false);
   const movedAt = useRef(-DOUBLE_PRESS);
+  const undoneAt = useRef(-DOUBLE_PRESS);
   const isDoublePress = () => {
     if (performance.now() - movedAt.current < DOUBLE_PRESS) return true;
     movedAt.current = performance.now();
@@ -138,7 +139,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
 
   function openItem(item: Item) {
     // After "Unlink" the list stands where the button was.
-    if (performance.now() - movedAt.current < DOUBLE_PRESS) return;
+    if (performance.now() - undoneAt.current < DOUBLE_PRESS) return;
     dropNote();
     setArriving(false);
     setOpenId(item.id);
@@ -155,7 +156,7 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   async function answer(item: Item, next: Answer) {
     if (next === 'undo') {
       // "Link it" may appear under the pointer, and a double press must not link the item again.
-      movedAt.current = performance.now();
+      movedAt.current = undoneAt.current = performance.now();
       setOpenId(item.id);
       if (view === 'map') setDetailId(null);
       if (!passes({ ...item, answer: null }, filter)) setFilter(null);

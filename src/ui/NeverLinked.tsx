@@ -50,7 +50,9 @@ export function NeverLinked(props: NeverLinkedProps) {
             ? 'Looking for more'
             : foundHere.length > 0
               ? 'Nothing left to link'
-              : 'Every item found is linked'}
+              : picked
+                ? 'Nothing to link here'
+                : 'Every item found is linked'}
       </h2>
       {found.length > 0 && !checking && (
         <div className="answered">
@@ -67,7 +69,9 @@ export function NeverLinked(props: NeverLinkedProps) {
               ? 'Items nobody linked show up here with their quote.'
               : foundHere.length > 0
                 ? 'Every item is answered. See what a change would cost.'
-                : 'Every item we found was already linked.'}
+                : picked
+                  ? 'Nothing found for this sentence was missing a link.'
+                  : 'Every item we found was already linked.'}
           </p>
         )}
         <ul>
@@ -88,7 +92,7 @@ export function NeverLinked(props: NeverLinkedProps) {
             {hidden} more in the list
           </button>
         )}
-        <NotRelated decision={decision} items={notRelated} onUndo={props.onUndo} onMore={props.onNotRelated} />
+        <NotRelated decision={decision} picked={picked} items={notRelated} onUndo={props.onUndo} onMore={props.onNotRelated} />
       </div>
     </section>
   );

@@ -465,6 +465,27 @@ const scenarios = {
     await leave(laptop, 'laptop');
   },
 
+  async 'small things in the result column'(open) {
+    const page = await visit(open, '');
+    const spot = (title) => `([...document.querySelectorAll('.item')].find((e) => e.querySelector('title').textContent === '${title}').dispatchEvent(new MouseEvent('click', { bubbles: true })), 0)`;
+    await page.run(spot('Event history endpoint'));
+    await page.settle();
+    check('the ring around Back is not cut off', await page.run("document.getElementById('detail-back').getBoundingClientRect().top - document.querySelector('.result').getBoundingClientRect().top >= 5"));
+    await page.key('Escape');
+    await page.settle();
+    await page.run("(document.getElementById('link-it').click(), 0)");
+    await page.run("([...document.querySelectorAll('.never-linked li button')].find((b) => b.textContent.includes('Yearly revenue report')).click(), 0)");
+    await page.settle();
+    check('the next item opens right after an answer', await page.run(text('.never-linked li.open .title')), 'Yearly revenue report');
+    await page.run("([...document.querySelectorAll('.detail .button')].find((b) => b.textContent === 'Not related').click(), 0)");
+    await page.settle();
+    await page.run("(document.querySelectorAll('.sentence-button')[3].click(), 0)");
+    check('nothing travels when another sentence is picked', await page.run("new Promise((done) => requestAnimationFrame(() => done(document.querySelector('.traveller').getAnimations().length)))"), 0);
+    await page.settle();
+    check('a sentence with nothing to link says only that', await page.run(text('#never-linked-title')), 'Nothing to link here');
+    await leave(page, 'result column');
+  },
+
   async 'undo at any time, and what moves'(open) {
     const page = await visit(open, '');
     const pill = "document.querySelector('.answered').innerText.replace(/\\s+/g, ' ').trim()";

@@ -1012,6 +1012,10 @@ button:focus-visible .title {
 .result {
   min-width: 0;
 }
+/* The column cuts off what stands outside it, and the focus ring is 5 px wider than the button. */
+#detail-back {
+  margin-top: 8px;
+}
 .result h2 {
   margin: 4px 0 8px;
 }
