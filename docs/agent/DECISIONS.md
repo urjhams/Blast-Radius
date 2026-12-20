@@ -75,5 +75,5 @@ and only with new data. `A-###` entries are assumptions, each with the signal th
 - Why: Picked by the builder after comparing three radial options live. Every item can be counted and read without zooming, which the glow could not do (the weak spot noted in D-006). The builder accepts redoing the video and the rehearsal.
 - Known cost: most names are tilted, and "inside is linked, outside is forgotten" no longer holds.
 - Supersedes: D-006, D-007, D-008
-- Commit: PENDING
+- Commit: 8cb363d
 - Status: active
