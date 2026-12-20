@@ -81,7 +81,7 @@ export function useIntro({ has, ready, still }: { has: boolean; ready: boolean; 
     column.querySelectorAll<HTMLElement>('.sentence-button').forEach((row, i) => fly(row, row.querySelector('.letter'), letters[i], (i + 1) * STAGGER));
     // Everything that was not on the page comes in quietly behind them.
     document
-      .querySelectorAll('.decision > .where, .decision-foot, .checked-on, .filters, main > :not(.decision), .answered')
+      .querySelectorAll('.decision > .where, .decision-foot, .checked-on, .filters, main > :not(.decision)')
       .forEach((part) => part.animate({ opacity: [0, 1] }, { duration: 450, delay: 600, fill: 'backwards', easing: 'ease-out' }));
     const timer = setTimeout(() => setPhase('done'), FLIGHT + letters.length * STAGGER + 50);
     return () => {

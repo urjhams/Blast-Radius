@@ -1,30 +1,8 @@
-import { useState } from 'react';
-import type { Item, Letter, Result } from '../shared/types';
-import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, passes, reliesOn, whereFrom, type Filter } from './items';
-import {
-  BALL_RADIUS,
-  CORE,
-  FRAME,
-  LABEL,
-  SLOT,
-  STAGE,
-  ZOOM,
-  asideHeight,
-  cameraIn,
-  cameraOut,
-  glowRadius,
-  hotRadius,
-  panelRows,
-  placesFor,
-  threadPath,
-  throughCamera,
-  zoomLeftRows,
-  zoomRightRows,
-  type RightRow,
-} from './layout';
-import { Marker, ringSplit } from './marks';
-import { NeverLinked, cssVars, gapOf } from './NeverLinked';
-import { NotRelated } from './NotRelated';
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import type { Decision, Item, Letter, Result } from '../shared/types';
+import { WHEEL, angleOf, arcLabel, markScale, nameFor, pitchAt, runsOf, spansFor, startsFor } from './branchWheel';
+import { FILTER_WORDS, count, isAffected, isNeverLinked, isShown, needsReview, passes, reliesOn, type Filter } from './items';
+import { MarkerShape } from './marks';
 
 export type Change = Letter | 'all' | null;
 
@@ -37,332 +15,274 @@ interface Props {
   play: number;
   /** Everything outside the filter steps back, and the numbers count only what passes it. */
   filter: Filter;
-  /** Never linked and still to answer, in a fixed order. */
-  toAnswer: Item[];
-  open: Item | undefined;
-  /** What the result column shows when that is not the open item. */
-  detail: Item | null;
-  /** True after a press on an item, which moves faster than the camera. */
-  switching: boolean;
-  justLinked: string | null;
+  /** The item the result column explains. */
+  current: Item | undefined;
   /** The opening plays once, not each time someone comes back from the list. */
   arriving: boolean;
+  /** The sentences still fly to the left column, so the items wait for them. */
+  landing: boolean;
   onPick: (letter: Letter | null) => void;
   onOpen: (item: Item) => void;
   onDetail: (item: Item) => void;
   onMore: (filter: Filter) => void;
-  /** Items marked as not related. They leave the map and wait at the foot of the panel. */
-  notRelated: Item[];
-  onUndo: (item: Item) => void;
-  onNotRelated: () => void;
 }
 
-export function Stage(props: Props) {
-  const { result, checking, picked, changing, play, filter, toAnswer, open, justLinked } = props;
-  const { decision, sentences } = result;
+const TRACKS = [
+  { word: 'Affected', radius: WHEEL.tracks.affected, fits: isAffected },
+  { word: 'Needs review', radius: WHEEL.tracks.review, fits: needsReview },
+  { word: 'Never linked', radius: WHEEL.tracks.never, fits: isNeverLinked },
+];
+/** From the hub outwards: linked and affected, linked and to review, never linked. */
+const rank = (item: Item) => (isNeverLinked(item) ? 2 : isAffected(item) ? 0 : 1);
+const turn = (degrees: number) => ({ transform: `rotate(${degrees}deg)` });
+const point = (degrees: number, radius: number) => {
+  const a = (degrees * Math.PI) / 180;
+  return `${(radius * Math.cos(a)).toFixed(1)} ${(radius * Math.sin(a)).toFixed(1)}`;
+};
+/** A round line end shows even without length, so nothing is ever drawn with a length of zero. */
+const arc = (from: number, span: number): CSSProperties => ({ ...turn(from), strokeDasharray: `${Math.max(0.01, span)} 360` });
+const press = (go: () => void) => ({
+  role: 'button',
+  tabIndex: 0,
+  onClick: go,
+  onKeyDown: (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    go();
+  },
+});
+
+/** The branch wheel: the count in the middle, the sentences around it, and on each sentence every item that relies on it. */
+export function Stage({ result, checking, picked, changing, play, filter, current, arriving, landing, onPick, onOpen, onDetail, onMore }: Props) {
+  const { sentences } = result;
   const items = result.items.filter(isShown);
-  const found = result.items.filter((item) => item.source === 'found' && item.state === 'checked');
-  const places = placesFor(sentences.length);
-  const placeOf = (letter: Letter) => places[sentences.findIndex((s) => s.id === letter)]!;
-  const camera = picked && placeOf(picked);
-
-  // The close-up stays mounted on the way out, so it can travel back into its ball.
-  const [closeUp, setCloseUp] = useState(picked);
-  if (picked && picked !== closeUp) setCloseUp(picked);
-
-  const openAt = open ? toAnswer.indexOf(open) : -1;
-  const words = toAnswer.map((item) => ({ title: item.title, quote: evidenceFor(item, picked)?.quote ?? '' }));
-  const foundHere = picked ? found.filter((item) => reliesOn(item, picked)) : found;
-  const [asideOpen, setAsideOpen] = useState(false);
-  const aside = asideHeight(props.notRelated.length, asideOpen);
-  const panel = panelRows(words, openAt, aside);
-  const asideTop = toAnswer.length > 0 ? panel.bottom : 250;
-  const right = picked ? zoomRightRows(words, openAt, foundHere.length) : panel;
-  const openY = (right.rows.find((row) => row.index === openAt)?.y ?? SLOT.top) + SLOT.markerDrop;
-  const linked = items.filter((item) => !isNeverLinked(item));
-  const counted = items.filter((item) => passes(item, filter));
   const unplaced = items.filter((item) => item.evidence.length === 0);
-  const gap = open && gapOf(open, found, sentences, places);
+  const counted = items.filter((item) => passes(item, filter) && (!picked || reliesOn(item, picked)));
+  const checked = counted.filter((item) => item.state === 'checked');
+
+  const lists = sentences.map(({ id }) => items.filter((item) => reliesOn(item, id)).sort((a, b) => rank(a) - rank(b)));
+  const spans = spansFor(lists.map((list) => list.length), sentences.findIndex(({ id }) => id === picked));
+  const starts = startsFor(spans);
+  const branches = sentences.map((sentence, i) => {
+    const list = lists[i]!;
+    const at = (n: number) => angleOf(starts[i]!, spans[i]!, list.length, n);
+    return { ...sentence, list, at, from: starts[i]!, span: spans[i]!, step: spans[i]! / Math.max(1, list.length), folded: picked !== null && picked !== sentence.id };
+  });
+
+  const order = new Map(branches.flatMap(({ id, list }) => list.map((item) => id + item.id)).map((key, n) => [key, n]));
+  /** Rare, because the app checks at most 60 items: folded sentences then keep their dots and drop their twigs and tracks, so the turn stays smooth. */
+  const crowded = order.size > 70;
+
+  const isLit = (item: Item, letter: Letter) => isAffected(item) && (changing === 'all' || changing === letter);
+  const lit = branches.flatMap(({ id, list }) => list.filter((item) => isLit(item, id)).map((item) => id + item.id));
+  const places = current ? branches.flatMap(({ list, at }) => (list.includes(current) ? [at(list.indexOf(current))] : [])) : [];
+  const word = (n: number) => (filter ? `${n} ${FILTER_WORDS[filter]}` : count(n, 'item'));
 
   return (
-    <section
-      className={['stage', picked && 'zoomed', props.arriving && 'arriving', props.switching && 'switching', filter && `only-${filter}`].filter(Boolean).join(' ')}
-      aria-label={picked ? `Map, sentence ${picked}` : 'Map'}
-    >
-      <div className="halves" />
-      <div className="disc" />
-      <div className="rim" />
-      {checking && !picked && <div className="pulse" style={{ left: CORE.x, top: CORE.y }} />}
+    <section className={arriving ? 'stage arriving' : 'stage'} aria-label={picked ? `Map, sentence ${picked}` : 'Map'}>
+      <svg className="wheel" width="832" height="820" viewBox={`${-WHEEL.x} ${-WHEEL.y} 832 820`} role="group" aria-label="Branch wheel. The list has the same items and actions.">
+        <defs>
+          {/* Words on the upper half run over the arc, words on the lower half under it, so none stands on its head. */}
+          <path id="wheel-up" d="M-107.45 0A107.45 107.45 0 0 1 107.45 0" />
+          <path id="wheel-down" d="M-116.55 0A116.55 116.55 0 0 0 116.55 0" />
+        </defs>
 
-      <div className="overview" style={camera ? { transform: cameraIn(camera) } : undefined} aria-hidden={picked !== null}>
-        <svg width={STAGE.width} height={STAGE.height} aria-hidden="true">
-          {places.map((at, i) => (
-            <line key={i} className="joint" x1={CORE.x} y1={CORE.y} x2={at.x} y2={at.y} />
+        <g className="track" aria-hidden="true">
+          {TRACKS.map(({ word, radius }) => (
+            <g key={word}>
+              <path className="rail" d={`M${point(-89.4, radius)}A${radius} ${radius} 0 1 1 ${point(-103, radius)}`} />
+              <text x="-4" y={-radius + 4} textAnchor="end">
+                {word}
+              </text>
+            </g>
           ))}
-          {places.map((at, i) => {
-            const own = linked.filter((item) => reliesOn(item, sentences[i]!.id));
-            const glow = glowRadius(own.length, at);
-            const hot = hotRadius(own.filter(isAffected).length, glow);
+          {branches.flatMap(({ id, list, at, folded }) =>
+            folded && crowded ? [] : TRACKS.flatMap(({ word, radius, fits }) =>
+              runsOf(list.flatMap((item, n) => (fits(item) ? [n] : []))).map(([from, to], n) => (
+                <circle key={id + word + n} className={folded ? 'run mv far' : 'run mv'} r={radius} pathLength="360" style={arc(at(from), at(to) - at(from))} />
+              )),
+            ),
+          )}
+        </g>
+
+        {checking && !picked && <circle className="pulse" r="235" />}
+
+        <g aria-hidden="true">
+          {current && places.length > 1 && (
+            <path
+              key={current.id + places.join()}
+              className="twice"
+              d={places.slice(1).map((to, n) => `M${point(places[n]!, WHEEL.twigTo)}Q0 0 ${point(to, WHEEL.twigTo)}`).join('')}
+            />
+          )}
+          {branches.map(({ id, list, at, from, span, folded }) => {
+            const linked = list.filter((item) => !isNeverLinked(item)).length;
             return (
-              <g key={i}>
-                {own.length > 0 && <circle className="clearing" cx={at.x} cy={at.y} r={glow} />}
-                <g className="soft">
-                  {Array.from({ length: 9 }, (_, n) => (
-                    <circle key={n} className="glow" cx={at.x} cy={at.y} r={(glow * (n + 1)) / 9} />
-                  ))}
-                </g>
-                <g className="warm">
-                  {Array.from({ length: 7 }, (_, n) => (
-                    <circle key={n} className="glow hot" cx={at.x} cy={at.y} r={(hot * (n + 1)) / 7} />
-                  ))}
-                </g>
+              <g key={id} className={['tree mv', folded && 'far', list.length === 0 && 'empty'].filter(Boolean).join(' ')}>
+                <circle className="branch mv" r={WHEEL.branch} pathLength="360" style={arc(at(0), at(list.length - 1) - at(0))} />
+                <line className="branch mv" x1={WHEEL.trunkFrom} x2={WHEEL.branch} style={turn(from + span / 2)} />
+                <circle className={linked ? 'band mv' : 'band mv empty'} r={WHEEL.band} pathLength="360" style={arc(at(0), at(linked - 1) - at(0))} />
               </g>
             );
           })}
-          {changing === 'all' &&
-            places.map((at, i) => (
-              <line key={`${play} ${i}`} className="lit" style={delay(i)} x1={CORE.x} y1={CORE.y} x2={at.x} y2={at.y} />
-            ))}
-          {open && gap && !picked && (
-            <g className="thread" key={open.id}>
-              <circle className="gap" cx={gap.x} cy={gap.y} r="7" />
-              <path
-                d={threadPath({ x: gap.x + 8, y: gap.y }, { x: FRAME.x, y: openY })}
-              />
-            </g>
-          )}
-        </svg>
-        {sentences.map((s, i) => {
-          const own = items.filter((item) => reliesOn(item, s.id));
-          const at = places[i]!;
-          const glow = glowRadius(own.filter((item) => !isNeverLinked(item)).length, at);
+        </g>
+
+        {branches.map(({ id, topic, list, from, span, folded }) => {
+          const middle = from + span / 2;
+          const low = Math.sin((middle * Math.PI) / 180) > 0.02;
+          const label = arcLabel(id, topic, span, folded);
+          const line = arc(from + WHEEL.cap, span - 2 * WHEEL.cap);
           return (
-            <div key={s.id} className="topic" style={{ left: at.x - LABEL.width / 2, top: at.y + glow + LABEL.gap }}>
-              <strong>
-                <i>{s.topic}</i>
-              </strong>
-              <span>
-                {filter
-                  ? `${own.filter((item) => passes(item, filter)).length} ${NOTE_WORDS[filter]}`
-                  : own.length === 0
-                    ? checking ? 'Checking' : 'No items'
-                    : `${own.filter(isAffected).length} of ${own.length} affected`}
-              </span>
-            </div>
-          );
-        })}
-        {found.map((item) => {
-          const at = item.answer === 'linked' && gapOf(item, found, sentences, places);
-          if (!at) return null;
-          const from = cssVars({ '--from-x': `${SLOT.markerX - at.x}px`, '--from-y': `${openY - at.y}px` });
-          return (
-            <button
-              key={item.id}
-              type="button"
-              title={item.title}
-              aria-label={`${item.title}, linked. See it or unlink it`}
-              className={['in-glow', item.id === justLinked && 'fly', item === props.detail && 'chosen', !passes(item, filter) && 'dim'].filter(Boolean).join(' ')}
-              style={{ left: at.x, top: at.y, ...from }}
-              onClick={() => props.onDetail(item)}
+            <g
+              key={id}
+              id={`ball-${id}`}
+              className={['ball', picked === id && 'picked', (changing === 'all' || changing === id) && 'changing'].filter(Boolean).join(' ')}
+              aria-label={`Sentence ${id}, ${topic}, ${word(list.filter((item) => passes(item, filter)).length)}. ${picked === id ? 'See all' : 'Open it'}`}
+              {...press(() => onPick(picked === id ? null : id))}
             >
-              <Marker item={item} />
-            </button>
+              <circle className="focus mv" r={WHEEL.sentence} pathLength="360" style={line} />
+              <circle className="arc mv" r={WHEEL.sentence} pathLength="360" style={line} />
+              <Fresh on={label + low}>
+                <g className="mv" style={turn(low ? middle - 90 : middle + 90)}>
+                  <text textAnchor="middle">
+                    <textPath href={low ? '#wheel-down' : '#wheel-up'} startOffset="50%">
+                      {label}
+                    </textPath>
+                  </text>
+                </g>
+              </Fresh>
+            </g>
           );
         })}
-      </div>
 
-      {closeUp && sentences.some((s) => s.id === closeUp) && (
-        <CloseUp
-          key={closeUp}
-          letter={closeUp}
-          away={cameraOut(placeOf(closeUp))}
-          leaving={!picked}
-          result={result}
-          linked={byUrgency(linked.filter((item) => reliesOn(item, closeUp)))}
-          filter={filter}
-          toAnswer={toAnswer}
-          openAt={openAt}
-          right={picked ? right.rows : []}
-          lit={changing !== null}
-          play={play}
-          onDetail={props.onDetail}
-          onMore={() => props.onMore(null)}
-        />
-      )}
+        <g
+          className="core"
+          aria-label={picked ? `${word(counted.length)}, see all` : `${word(counted.length)} in total`}
+          {...(picked ? press(() => onPick(null)) : { role: 'img' })}
+        >
+          <circle className="focus" r={WHEEL.hub} />
+          <circle className={checked.length ? 'hub' : 'hub unchecked'} r={WHEEL.hub} />
+          <circle className="share mv" r={WHEEL.hub} pathLength="100" strokeDasharray={`${checked.length ? (checked.filter(isAffected).length / checked.length) * 100 : 0} 100`} transform="rotate(-90)" />
+          <text className="number" y="6" textAnchor="middle">
+            {counted.length}
+          </text>
+          <text y="22" textAnchor="middle">
+            {picked ? 'see all' : counted.length === 1 ? 'item' : 'items'}
+          </text>
+        </g>
 
-      {sentences.map((s, i) => {
-        const own = items.filter((item) => reliesOn(item, s.id) && passes(item, filter));
-        const at = places[i]!;
-        const isPicked = s.id === picked;
-        const to = isPicked ? ZOOM : camera ? throughCamera(at, camera) : at;
-        // Drawn at its largest size and scaled down, because Safari blurs what is scaled up.
-        const scale = isPicked ? 1 : ((camera ? ZOOM.scale : 1) * BALL_RADIUS) / ZOOM.ballRadius;
-        return (
-          <button
-            key={s.id}
-            id={`ball-${s.id}`}
-            type="button"
-            className={['ball', camera && !isPicked && 'gone', (changing === 'all' || changing === s.id) && 'changing'].filter(Boolean).join(' ')}
-            style={{ transform: `translate(${to.x}px, ${to.y}px) scale(${scale})`, background: ring(own, filter) }}
-            aria-label={`Sentence ${s.id}, ${filter ? `${own.length} ${NOTE_WORDS[filter]}` : `${count(own.length, 'item')}, ${own.filter(isAffected).length} affected`}. Zoom ${isPicked ? 'out' : 'in'}`}
-            onClick={() => props.onPick(isPicked ? null : s.id)}
-          >
-            <span className="ball-face">
-              <span>{s.id}</span>
-              <strong>{own.length}</strong>
-            </span>
-          </button>
-        );
-      })}
-
-      <button
-        type="button"
-        className={changing === 'all' ? 'core changing' : 'core'}
-        disabled={!picked}
-        style={{
-          transform: picked ? `translate(${ZOOM.x}px, ${ZOOM.coreY}px) scale(${ZOOM.coreRadius / CORE.radius})` : `translate(${CORE.x}px, ${CORE.y}px)`,
-          background: ring(counted, filter),
-        }}
-        aria-label={picked ? `${count(counted.length, 'item')}, see all. Zoom out` : filter ? `${counted.length} ${NOTE_WORDS[filter]}` : `${count(counted.length, 'item')} in total`}
-        onClick={() => props.onPick(null)}
-      >
-        <span className="ball-face">
-          <strong>{counted.length}</strong>
-          <span>{picked ? 'see all' : counted.length === 1 ? 'item' : 'items'}</span>
-        </span>
-      </button>
-
-      <div className="caption" aria-hidden={picked !== null}>
-        <strong>Already linked, {linked.length}</strong>
-        <p>Pick a sentence to open it</p>
-        {unplaced.length > 0 && !checking && (
-          <button type="button" className="more" onClick={() => props.onMore(null)}>
-            {unplaced.length} without a sentence, in the list
-          </button>
-        )}
-      </div>
-
-      <NeverLinked
-        decision={decision}
-        sentences={sentences}
-        places={places}
-        items={toAnswer}
-        open={open}
-        found={foundHere}
-        rows={right.rows}
-        hidden={right.hidden}
-        moreY={right.moreY}
-        panelBottom={asideTop + aside}
-        picked={picked}
-        filter={filter}
-        checking={checking}
-        onOpen={props.onOpen}
-        onMore={() => props.onMore('never')}
-      />
-      {!picked && (
-        <NotRelated
-          decision={decision}
-          items={props.notRelated}
-          top={asideTop}
-          openY={openY - SLOT.markerDrop}
-          open={asideOpen}
-          onToggle={() => setAsideOpen(!asideOpen)}
-          onUndo={props.onUndo}
-          onMore={props.onNotRelated}
-        />
-      )}
-
-      {changing && (
-        <div key={play} className="wave" style={picked ? { left: ZOOM.x, top: ZOOM.y } : { left: CORE.x, top: CORE.y }} />
+        {/* Not in the Tab order: up to 70 stops before the next column is a trap, and the list has the same items. */}
+        <g aria-hidden="true">
+          {branches.flatMap(({ id, list, at, from, step, folded }) =>
+            result.items
+              // What someone just marked as not related stays, unseen, so it can fade where it stood.
+              .filter((item) => reliesOn(item, id) && (isShown(item) || item.answer === 'not_related'))
+              .map((item) => {
+                const key = id + item.id;
+                const n = list.indexOf(item);
+                return (
+                  <Spot
+                    key={key}
+                    item={item}
+                    decision={result.decision}
+                    angle={n < 0 ? from + list.filter((other) => rank(other) <= rank({ ...item, answer: null })).length * step : at(n)}
+                    step={step}
+                    picked={picked === id}
+                    look={n < 0 ? 'gone' : folded ? 'far' : !passes(item, filter) ? 'dim' : ''}
+                    on={current?.id === item.id}
+                    bare={folded && crowded}
+                    wait={(landing ? 700 : 150) + Math.round((order.get(key) ?? 0) * Math.min(14, 640 / order.size))}
+                    lit={isLit(item, id) ? 200 + Math.round(lit.indexOf(key) * Math.min(45, 776 / lit.length)) : null}
+                    play={play}
+                    onPress={() => (isNeverLinked(item) ? onOpen(item) : onDetail(item))}
+                  />
+                );
+              }),
+          )}
+        </g>
+      </svg>
+      {unplaced.length > 0 && !checking && (
+        <button type="button" className="more unplaced" onClick={() => onMore(null)}>
+          {unplaced.length} without a sentence, in the list
+        </button>
       )}
     </section>
   );
 }
 
-const NOTE_WORDS = { affected: 'affected', review: 'to review', never: 'never linked', unsure: 'not sure' };
-const ring = (items: Item[], filter: Filter) => (filter === 'never' && items.length > 0 ? 'var(--ai)' : ringSplit(items));
-const delay = (order: number) => ({ animationDelay: `${200 + order * 45}ms` });
-
-interface CloseUpProps {
-  letter: Letter;
-  away: string;
-  leaving: boolean;
-  result: Result;
-  linked: Item[];
-  filter: Filter;
-  toAnswer: Item[];
-  openAt: number;
-  right: RightRow[];
-  lit: boolean;
+interface SpotProps {
+  item: Item;
+  decision: Decision;
+  angle: number;
+  step: number;
+  picked: boolean;
+  look: string;
+  on: boolean;
+  bare: boolean;
+  wait: number;
+  /** When its twig lights up, if a change would affect it. */
+  lit: number | null;
   play: number;
-  onDetail: (item: Item) => void;
-  onMore: () => void;
+  onPress: () => void;
 }
 
-/** What one sentence looks like from close by: linked items on the left, lines to both sides. */
-function CloseUp({ letter, away, leaving, result, linked: all, filter, toAnswer, openAt, right, lit, play, onDetail, onMore }: CloseUpProps) {
-  // Nobody has to look for a match behind "more in the list" while others take the places.
-  const linked = all.length > 11 ? [...all].sort((a, b) => Number(passes(b, filter)) - Number(passes(a, filter))) : all;
-  const { rows, hidden, moreY } = zoomLeftRows(linked.map((item) => item.title));
-  const left = ZOOM.x - ZOOM.ballRadius;
-  const start = ZOOM.x + ZOOM.ballRadius;
-  const lines = [
-    ...right.map((row) => {
-      const y = row.y + SLOT.markerDrop;
-      const end = row.index === openAt ? FRAME.x : SLOT.markerX - 13;
-      return { item: toAnswer[row.index]!, d: `M${start} ${ZOOM.y}C${start + 34} ${ZOOM.y} ${start + 8} ${y} ${end} ${y}`, dashed: true };
-    }),
-    ...rows.map((row, i) => {
-      const y = row.y + row.height / 2;
-      return { item: linked[i]!, d: `M${left} ${ZOOM.y}C${left - 46} ${ZOOM.y} ${left - 4} ${y} ${row.x + 10} ${y}`, dashed: false };
-    }),
-  ];
-  const litOrder = lit ? lines.filter(({ item }) => isAffected(item)).map(({ item }) => item.id) : [];
-
+/** One item, drawn as if it pointed right, then turned to its place: twig, dot, track dots, name. */
+function Spot({ item, angle, step, picked, look, on, bare, wait: waitNow, lit, play, onPress }: SpotProps) {
+  // Places change while answers come in, and a new delay would play the arrival again.
+  const [wait] = useState(waitNow);
+  const name = look === 'far' || look === 'gone' ? null : nameFor(item.title, step, picked);
+  const left = Math.cos((angle * Math.PI) / 180) < -0.001;
+  const x = left ? -WHEEL.name : WHEEL.name;
+  const lines = name ? name.lines.length + (name.meta ? 1 : 0) : 0;
+  const y = (n: number) => 4 + (n - (lines - 1) / 2) * (name?.step ?? 0);
+  const anchor = left ? 'end' : 'start';
+  const words = [left, name?.size, ...(name?.lines ?? [])].join();
+  const height = Math.min(44, pitchAt(step));
   return (
-    <div className={leaving ? 'close-up leaving' : 'close-up'} style={cssVars({ '--away': away })}>
-      <svg width={STAGE.width} height={STAGE.height} aria-hidden="true">
-        <line className="divider" x1={ZOOM.x} y1="0" x2={ZOOM.x} y2={STAGE.height} />
-        <line className="stem" x1={ZOOM.x} y1={ZOOM.coreY} x2={ZOOM.x} y2={ZOOM.y} />
-        {lines.map(({ item, d, dashed }) => (
-          <path key={item.id} d={d} className={[isAffected(item) ? 'line affected' : 'line', dashed && 'dashed', !passes(item, filter) && 'dim'].filter(Boolean).join(' ')} />
-        ))}
-        {lines
-          .filter(({ item }) => litOrder.includes(item.id))
-          .map(({ item, d }) => (
-            <path key={`${play} ${item.id}`} d={d} className="lit" style={delay(litOrder.indexOf(item.id))} />
-          ))}
-      </svg>
-      <h2 className="linked-title">Already linked, {linked.length}</h2>
-      {linked.length === 0 && <p className="linked-empty">Nobody linked anything to this sentence.</p>}
-      <ul>
-        {rows.map((row, i) => {
-          const item = linked[i]!;
-          const others = item.evidence.filter((e) => e.sentence !== letter).map((e) => e.sentence);
-          const order = litOrder.indexOf(item.id);
-          return (
-            <li key={item.id} className={passes(item, filter) ? undefined : 'dim'} style={{ top: row.y, height: row.height, width: row.x + 12, ...cssVars({ '--lines': row.lines }) }}>
-              <button type="button" title={item.title} onClick={() => onDetail(item)}>
-                <span className="name">
-                  <span className="title">{item.title}</span>
-                  <span className="where">
-                    {whereFrom(item, result.decision)}
-                    {others.length > 0 && `, also in ${others.join(' and ')}`}
-                  </span>
-                </span>
-                <span key={play} className={order >= 0 ? 'pop' : undefined} style={delay(order)}>
-                  <Marker item={item} />
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {hidden > 0 && (
-        <button type="button" className="more" style={{ right: STAGE.width - 320, top: moreY }} onClick={onMore}>
-          {hidden} more in the list
-        </button>
-      )}
-    </div>
+    <g className={['item mv', look, on && 'on', isNeverLinked(item) && 'never', picked && 'big'].filter(Boolean).join(' ')} style={turn(angle)} onClick={onPress}>
+      <title>{item.title}</title>
+      <g className="comes" style={{ animationDelay: `${wait}ms` }}>
+        <rect className="reach" x={WHEEL.twigTo} y={-height / 2} width={WHEEL.nameEnd - WHEEL.twigTo} height={height} />
+        {!bare && <line className="branch" x1={WHEEL.branch} x2={WHEEL.twigTo} />}
+        {lit !== null && <line key={play} className="lit" x1={WHEEL.branch} x2={WHEEL.twigTo} style={{ animationDelay: `${lit}ms` }} />}
+        <g transform={`translate(${WHEEL.band} 0) scale(${markScale(step).toFixed(3)})`}>
+          {/* Squares turn back, so they stay level. */}
+          <g className="marker mv" style={needsReview(item) ? turn(-angle) : undefined}>
+            <MarkerShape item={item} />
+          </g>
+          {on && <circle className="halo" r="14" />}
+        </g>
+        {TRACKS.map(({ word, radius, fits }) => !bare && fits(item) && <circle key={word} className={radius === WHEEL.tracks.never ? 'track spot never' : 'track spot'} cx={radius} r="3.4" />)}
+        <Fresh on={words}>
+          {name && (
+            <g transform={left ? 'rotate(180)' : undefined} textAnchor={anchor}>
+              {name.lines.map((line, n) => (
+                <text key={n} className="title" x={x} y={y(n)} style={{ fontSize: name.size }}>
+                  {line}
+                </text>
+              ))}
+              {name.meta && (
+                <text className="where" x={x} y={y(name.lines.length)}>
+                  {cut([item.key, item.owner ?? 'no owner'].join(', '))}
+                </text>
+              )}
+            </g>
+          )}
+        </Fresh>
+      </g>
+    </g>
   );
 }
+
+/** Words that changed fade in at their new size. The first ones are part of the opening. */
+function Fresh({ on, children }: { on: string; children: ReactNode }) {
+  const [first, setFirst] = useState<string | null>(on);
+  if (first !== null && first !== on) setFirst(null);
+  return (
+    <g key={on} className={first === null ? 'fresh' : undefined}>
+      {children}
+    </g>
+  );
+}
+
+const cut = (text: string) => (text.length > 28 ? text.slice(0, 27).trimEnd() + '…' : text);

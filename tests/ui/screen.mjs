@@ -20,17 +20,38 @@ const total = (selector) => `document.querySelectorAll(${JSON.stringify(selector
 const focused = 'document.activeElement.id || document.activeElement.innerText';
 const linkButton = `(() => { const b = document.getElementById('link-it').getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })()`;
 
-/** Text that touches other text or leaves the stage, the smallest text, and the lowest button, as drawn. */
-const AUDIT = `(() => {
-  const stage = document.querySelector('.stage');
+/** Upright boxes lie for tilted text, so this compares turned ones. */
+const WHEEL = String.raw`(() => {
+  const svg = document.querySelector('.wheel');
+  if (!svg) return [];
+  const { left, top } = svg.getBoundingClientRect();
   const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  const edge = stage?.getBoundingClientRect();
-  const problems = [];
-  const groups = !stage ? [] : [...stage.querySelectorAll('.topic, .ball, .core, .caption, .never-linked li, .never-linked h2, .never-linked > p, .close-up li .name, .close-up h2, .more:not(.caption *), .not-related .toggle, .not-related li, .in-glow')]
+  const boxes = [...svg.querySelectorAll('text')].filter((t) => seen(t) && t.textContent.trim() && !t.querySelector('textPath')).map((t) => {
+    const b = t.getBBox(), m = t.getScreenCTM(), inset = b.height * 0.24;
+    const points = [[b.x, b.y + inset], [b.x + b.width, b.y + inset], [b.x + b.width, b.y + b.height - inset], [b.x, b.y + b.height - inset]];
+    return { text: t.textContent, name: t.closest('.item') !== null, points: points.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]) };
+  });
+  const apart = (p, q) => [p, q].some((s) => s.some(([x1, y1], i) => {
+    const [x2, y2] = s[(i + 1) % 4], n = [y2 - y1, x1 - x2], l = Math.hypot(...n) || 1;
+    const [a, b] = [p, q].map((r) => r.map(([x, y]) => (x * n[0] + y * n[1]) / l));
+    return Math.max(...a) <= Math.min(...b) + 0.8 || Math.max(...b) <= Math.min(...a) + 0.8;
+  }));
+  return [
+    ...boxes.flatMap((p, i) => boxes.slice(i + 1).filter((q) => !apart(p.points, q.points)).map((q) => p.text + ' over ' + q.text)),
+    ...boxes.filter((b) => b.name && Math.max(...b.points.map(([x, y]) => Math.hypot(x - left - 416, y - top - 410))) > 362).map((b) => b.text + ' reaches the tracks'),
+  ];
+})()`;
+
+/** Text that touches other text or leaves its column, the smallest text, and the lowest button, as drawn. */
+const AUDIT = `(() => {
+  const column = document.querySelector('.stage') && document.querySelector('.result');
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const edge = column?.getBoundingClientRect();
+  const problems = ${WHEEL};
+  const groups = !column ? [] : [...column.querySelectorAll('h2, h3, .second, .note p, .note .button, .answered p, .never-linked li .name, .never-linked li .button, .more, .toggle, .detail .state, .detail .words > .where, .answers .button, .detail .words > p, .evidence > p')]
     .filter(seen)
     .map((group) => {
       const name = group.className + ' ' + group.textContent.slice(0, 24);
-      if (group.matches('.ball, .core, .in-glow')) return { name, boxes: [group.getBoundingClientRect()], round: true };
       const boxes = [];
       const walk = document.createTreeWalker(group, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) {
@@ -46,26 +67,15 @@ const AUDIT = `(() => {
       }
       return { name, boxes };
     });
-  const middle = (b) => [(b.left + b.right) / 2, (b.top + b.bottom) / 2];
   for (const { name, boxes } of groups)
-    for (const b of boxes) if (b.left < edge.left - 1 || b.right > edge.right + 1 || b.top < edge.top - 1 || b.bottom > edge.bottom + 1) problems.push(name + ' leaves the stage');
+    for (const b of boxes) if (b.left < edge.left - 1 || b.right > edge.right + 1) problems.push(name + ' leaves the column');
   groups.forEach((a, i) => groups.slice(i + 1).forEach((b) => {
     for (const p of a.boxes) for (const q of b.boxes) {
-      if (a.round && b.round) {
-        const [x, y] = middle(p), [u, v] = middle(q);
-        if (Math.hypot(x - u, y - v) < (p.width + q.width) / 2 - 3) problems.push(a.name + ' over ' + b.name);
-      } else if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3) {
-        const round = a.round ? p : b.round ? q : null;
-        if (round) {
-          const box = round === p ? q : p, [x, y] = middle(round);
-          const dx = Math.max(box.left - x, 0, x - box.right), dy = Math.max(box.top - y, 0, y - box.bottom);
-          if (Math.hypot(dx, dy) > round.width / 2 - 2) continue;
-        }
+      if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 3)
         problems.push(a.name + ' over ' + b.name);
-      }
     }
   }));
-  const scale = (e) => { let s = 1; for (let n = e; n; n = n.parentElement) { const t = getComputedStyle(n).transform; if (t !== 'none') s *= new DOMMatrix(t).a; } return s; };
+  const scale = (e) => { let s = 1; for (let n = e; n; n = n.parentElement) { const t = getComputedStyle(n).transform; if (t !== 'none') { const m = new DOMMatrix(t); s *= Math.hypot(m.a, m.b); } } return s; };
   let smallest = 99;
   const colours = new Set();
   const all = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -75,7 +85,7 @@ const AUDIT = `(() => {
     smallest = Math.min(smallest, parseFloat(getComputedStyle(parent).fontSize) * scale(parent));
   }
   const low = [...document.querySelectorAll('button, textarea, select, label.choose')].filter(seen)
-    .filter((b) => b.getBoundingClientRect().height < (b.closest('.views') ? 40 : b.matches('.in-glow') ? 28 : 44) - 0.5).map((b) => b.innerText.slice(0, 30));
+    .filter((b) => b.getBoundingClientRect().height < (b.closest('.views') ? 40 : 44) - 0.5).map((b) => b.innerText.slice(0, 30));
   return { problems: [...new Set(problems)], smallTextBelow12: smallest < 11.99 ? smallest : null, lowTargets: low, scrollsSideways: document.documentElement.scrollWidth > innerWidth };
 })()`;
 const CLEAN = { problems: [], smallTextBelow12: null, lowTargets: [], scrollsSideways: false };
@@ -89,7 +99,7 @@ const CONTRAST = `(() => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const ratio = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const surfaces = ['--bg', '--glow', '--panel', '--circle'];
+  const surfaces = ['--bg', '--panel', '--circle'];
   const pairs = [...['--ink', '--ink2', '--ai', '--hit', '--rev'].flatMap((c) => surfaces.map((s) => [c, s])), ['--ink', '--disc'], ['--onhot', '--hot'], ['--onact', '--act'], ['--onact', '--ink2']];
   return pairs.map(([a, b]) => [a + ' on ' + b, +ratio(a, b).toFixed(2)]).sort((p, q) => p[1] - q[1])[0];
 })()`;
@@ -142,6 +152,15 @@ const scenarios = {
   dark: (open) => looks(open, 'dark'),
   light: (open) => looks(open, 'light'),
 
+  async 'the whole wheel'(open) {
+    for (const [query, height] of [['', 800], ['?items=60', 810], ['', 880], ['?items=60', 900]]) {
+      const page = await visit(open, query, { height, ...still });
+      check(`no scrolling at 1440 x ${height} ${query}`, await page.run('document.documentElement.scrollHeight <= innerHeight'));
+      check(`tracks at ${height}: ${height >= 880}`, await page.run("getComputedStyle(document.querySelector('.track')).display !== 'none'"), height >= 880);
+      await leave(page, `${height} px high`);
+    }
+  },
+
   async 'widths'(open) {
     for (const width of [1920, 1366, 1280, 1180, 1000, 420]) {
       const page = await visit(open, '', { width, ...still });
@@ -154,9 +173,10 @@ const scenarios = {
   async 'answers'(open) {
     // BH-005, BH-006, BH-007: same place for the buttons, through every answer.
     const page = await visit(open, '?items=60');
-    check('BH-005 open at once, with its quote', await page.run(text('.never-linked li.open')), 'Alert on events table bloat OPS-19, Luca Rossi (sample) “Page on-call when the events table passes 400 GB.”');
+    check('BH-005 open at once, with its quote', await page.run(text('.never-linked li.open')), 'Alert on events table bloat OPS-19, Luca Rossi (sample)');
+    check('BH-005 its quote stands below it', await page.run(text('.detail .quote')), '“Page on-call when the events table passes 400 GB.”');
     check('BH-005 the reason is there without a press', await page.run(text('.detail h2')), 'Alert on events table bloat');
-    check('BH-016 the rest is counted', await page.run(text('.never-linked > .more')), '8 more in the list');
+    check('BH-016 the rest is counted', await page.run(text('.never-linked .more')), '9 more in the list');
     const place = await page.run(linkButton);
     for (let i = 0; i < 14; i += 1) {
       check(`the buttons stay put, answer ${i + 1}`, await page.run(linkButton), place);
@@ -166,8 +186,8 @@ const scenarios = {
     }
     check('nothing left', await page.run(text('#never-linked-title')), 'Nothing left to link');
     check('focus after the last answer', await page.run(focused), 'never-linked-title');
-    check('linked count went up by 10', await page.run(text('.caption strong')), 'Already linked, 56');
-    check('10 linked items show in the glow', await page.run(total('.in-glow')), 10);
+    check('no dashed ring is left on the wheel', await page.run(total('.item:not(.gone) .dashed')), 0);
+    check('the 10 linked ones are on their bands, each with a solid ring', await page.run("new Set([...document.querySelectorAll('.item:not(.gone)')].filter((e) => e.querySelector('.ring')).map((e) => e.querySelector('title').textContent + e.querySelector('title').parentElement.textContent)).size >= 10"));
     check('after 14 answers', await page.run(AUDIT), CLEAN);
     await page.click('#undo');
     await page.settle();
@@ -194,7 +214,7 @@ const scenarios = {
       await several.settle();
       await new Promise((done) => setTimeout(done, 520));
     }
-    check('set aside items wait at the foot of the panel', await several.run(`[${text('.not-related')}, ${total('.not-related li')}]`), ['Not related, 3', 0]);
+    check('set aside items wait at the foot of the list', await several.run(`[${text('.not-related')}, ${total('.not-related li')}]`), ['Not related, 3', 0]);
     check('not related on the map, what it looks like', await several.run(AUDIT), CLEAN);
     await several.click('.not-related .toggle');
     await several.settle();
@@ -248,7 +268,7 @@ const scenarios = {
     await page.click('#ball-B');
     await page.settle();
     check('BH-008 zoomed in', await page.run(text('.result h2')), '12 items for sentence B, 9 affected.');
-    check('BH-008 left and right', await page.run(`[${text('.linked-title')}, ${text('#never-linked-title')}]`), ['Already linked, 9', 'Never linked, 3']);
+    check('BH-008 its names are on the wheel and the list follows', await page.run(`[${total('.item:not(.gone) .where')}, ${text('#never-linked-title')}]`), [12, 'Never linked, 3']);
     await page.key('Escape');
     await page.settle();
     check('BH-008 Escape goes back', await page.run(text('.result h2')), '40 items found, 28 affected.');
@@ -266,11 +286,11 @@ const scenarios = {
     check('BH-009 plays an animation', await page.run('document.getAnimations().length > 4'));
     await page.settle();
     check('BH-009 plan', await page.run(text('.result h2')), 'Changing this affects 9 items.');
-    check('BH-009 a line lights up for each', await page.run(total('.close-up .lit')), 9);
+    check('BH-009 a line lights up for each', await page.run(total('.wheel .lit')), 9);
     check('BH-009 every row has its quote', await page.run("[...document.querySelectorAll('.plan li .quote')].every((q) => q.textContent.length > 12)"));
     check('BH-009 what it looks like', await page.run(AUDIT), CLEAN);
     await page.click('.sentence-actions button >> Play again');
-    check('the preview plays again', await page.run("document.getAnimations().some((a) => a.animationName === 'wave')"));
+    check('the preview plays again', await page.run("document.getAnimations().some((a) => a.effect.target.matches('.lit'))"));
     await page.settle();
 
     await page.click('#draft');
@@ -327,7 +347,7 @@ const scenarios = {
     await page.click('.views button >> Map');
     await page.settle();
     check('the filter stays from the list to the map', await page.run(text('.filters [aria-pressed=true]')), 'Never linked 3');
-    check('the map keeps the sentence and the preview', await page.run(total('.close-up .lit')), 9);
+    check('the map keeps the sentence and the preview', await page.run(total('.wheel .lit')), 9);
     await leave(page, 'list');
   },
 
@@ -395,7 +415,8 @@ const scenarios = {
     const page = await visit(open, '');
     const chip = "(() => { const b = document.querySelector('.filters button').getBoundingClientRect(); return [b.left, b.top]; })()";
     const before = await page.run(chip);
-    const counts = `[...document.querySelectorAll('.ball strong'), document.querySelector('.core strong')].map((e) => +e.textContent)`;
+    const counts = `[...[...'ABCD'].map((l) => +document.getElementById('ball-' + l).getAttribute('aria-label').match(/, (\\d+) /)[1]), +document.querySelector('.core .number').textContent]`;
+    const bright = total('.item:not(.dim, .gone)');
     for (const [word, expected, headline] of [
       ['Affected', [15, 9, 4, 5, 28], '28 of 40 items are affected.'],
       ['Needs review', [4, 3, 5, 1, 12], '12 of 40 items need review.'],
@@ -404,7 +425,8 @@ const scenarios = {
       await page.click(`.filters button >> ${word}`);
       await page.settle();
       check(`${word}: stays on the map`, await page.run(total('.stage')), 1);
-      check(`${word}: the circles count only those`, await page.run(counts), expected);
+      check(`${word}: the wheel counts only those`, await page.run(counts), expected);
+      check(`${word}: the others step back`, await page.run(bright), expected.slice(0, 4).reduce((a, b) => a + b));
       check(`${word}: the headline`, await page.run(text('.result h2')), headline);
       check(`${word}: what it looks like`, await page.run(AUDIT), CLEAN);
     }
@@ -450,10 +472,10 @@ const scenarios = {
       await new Promise((done) => setTimeout(done, 520));
     }
     check('how far, after three', await page.run(pill), '3 of 5 answered');
-    await page.run("(document.querySelector('.in-glow').click(), 0)");
+    await page.run("([...document.querySelectorAll('.item')].find((e) => e.querySelector('title').textContent === 'Alert on events table bloat').dispatchEvent(new MouseEvent('click', { bubbles: true })), 0)");
     await page.settle();
-    check('a linked item opens from its circle', await page.run(`[${text('.detail h2')}, ${text('#unlink')}]`), ['Alert on events table bloat', 'Unlink']);
-    check('only that one is pointed out', await page.run(`[${total('.in-glow.chosen')}, ${total('.open-frame')}]`), [1, 0]);
+    check('a linked item opens from the wheel', await page.run(`[${text('.detail h2')}, ${text('#unlink')}]`), ['Alert on events table bloat', 'Unlink']);
+    check('only that one is pointed out', await page.run(`[${total('.item.on')}, ${total('.never-linked li.open')}]`), [1, 0]);
     await page.run("(() => { const b = document.getElementById('unlink').getBoundingClientRect(); const press = () => document.elementFromPoint(b.left + 9, b.top + 9)?.closest('button')?.click(); press(); setTimeout(press, 200); return 0; })()");
     await new Promise((done) => setTimeout(done, 700));
     await page.settle();
@@ -468,7 +490,7 @@ const scenarios = {
     await page.settle();
     await page.click('.list .row-state .button >> Unlink');
     await page.settle();
-    check('unlink in the list', await page.run(pill), '1 of 5 answered');
+    check('unlink in the list', await page.run(text('.filters button:nth-of-type(3) strong')), '4');
     await page.click('.filters button >> Affected');
     check('rows that stay glide, so the list does not jump', await page.run("document.getAnimations().some((a) => a.effect.target.matches('.list li'))"));
     await page.settle();
@@ -480,7 +502,7 @@ const scenarios = {
 
     for (const [width, height] of [[1280, 800], [1440, 900], [1870, 900], [1200, 900]]) {
       const size = await visit(open, '', { width, height, ...still });
-      check(`the progress covers no text at ${width} x ${height}`, await size.run("(() => { const p = document.querySelector('.answered').getBoundingClientRect(); return p.bottom <= innerHeight && [...document.querySelectorAll('.caption strong, .caption p, .never-linked li, .topic, .ball')].every((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.right <= p.left || b.left >= p.right || b.bottom <= p.top || b.top >= p.bottom; }); })()"));
+      check(`the progress stands in the result column at ${width} x ${height}`, await size.run(total('.result .answered')), 1);
       if (width === 1870) check('the outer columns use a wide window', await size.run("['.decision', '.result'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().width))"), [392, 392]);
       await leave(size, `${width} x ${height}`);
     }
@@ -522,7 +544,7 @@ const scenarios = {
 
     const unsure = await visit(open, '?state=unsure');
     check('a guess has its own place', await unsure.run("document.querySelector('.filters').textContent.replace(/\\s+/g, ' ').trim()"), 'Affected 25Needs review 15Never linked 5AI not sure 3');
-    check('a guess comes last in the panel', await unsure.run("[...document.querySelectorAll('.never-linked li .where')].slice(-2).every((e) => e.textContent.endsWith(', AI not sure'))"));
+    check('a guess comes last in the list', await unsure.run("[...document.querySelectorAll('.never-linked li .where')].slice(-2).every((e) => e.textContent.endsWith(', AI not sure'))"));
     check('a guess, what it looks like', await unsure.run(AUDIT), CLEAN);
     await unsure.run("(document.querySelector('.never-linked li:last-child button').click(), 0)");
     await unsure.settle();
@@ -555,7 +577,7 @@ const scenarios = {
     const started = Date.now();
     await first.until("document.querySelector('.loading')?.textContent === 'Opening the page'");
     await first.until("document.querySelector('.loading')?.textContent === 'Finding what relies on this decision' && document.querySelectorAll('.sentence').length === 4");
-    check('no empty map while loading, something moves, and it can be closed', await first.run("[document.querySelectorAll('.disc, .rim').length, document.getAnimations().some((a) => a.effect.target.matches('.ripple')), document.querySelectorAll('header .close').length]"), [0, true, 1]);
+    check('no empty map while loading, something moves, and it can be closed', await first.run("[document.querySelectorAll('.wheel').length, document.getAnimations().some((a) => a.effect.target.matches('.place')), document.querySelectorAll('header .close').length]"), [0, true, 1]);
     await first.until("document.querySelectorAll('.sentence').length === 4");
     check('BH-002 sentences within 3 s', Date.now() - started < 3000);
     await first.until("document.body.textContent.includes('AI is reading 60 items') && ['wave', 'slide'].every((name) => document.getAnimations().some((a) => a.animationName === name && a.playState === 'running'))");
@@ -592,9 +614,9 @@ const scenarios = {
     await partial.until("document.querySelector('.problem')");
     await partial.settle();
     check('BH-013 one batch failed', await partial.run(text('.problem strong')), 'The AI did not answer.');
-    check('what is missing from the map is counted', /^\d without a sentence, in the list$/.test(await partial.run(text('.caption .more'))));
+    check('what is missing from the map is counted', /^\d without a sentence, in the list$/.test(await partial.run(text('.unplaced'))));
     check('one batch failed, what it looks like', await partial.run(AUDIT), CLEAN);
-    await partial.click('.caption .more');
+    await partial.click('.unplaced');
     check('focus moves to the list', await partial.run(focused), 'list-title');
     await leave(partial, 'partial');
 
@@ -682,7 +704,7 @@ async function performance(open) {
     const times = [];
     let on = true;
     requestAnimationFrame(function tick(now) { times.push(now); if (on) requestAnimationFrame(tick); });
-    document.querySelector(${JSON.stringify(selector)}).click();
+    document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => 0)));
     on = false;

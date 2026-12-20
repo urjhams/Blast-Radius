@@ -107,6 +107,12 @@ export async function withChrome(use) {
           const target = all.find((e) => !text || e.textContent.trim().startsWith(text));
           if (!target) throw new Error('Nothing to click: ' + ${JSON.stringify(selector)});
           target.scrollIntoView({ block: 'nearest' });
+          // An arc of the wheel has its middle at the hub, so press on its words instead.
+          const words = target.querySelector('textPath')?.parentElement;
+          if (words) {
+            const at = words.getStartPositionOfChar(words.getNumberOfChars() >> 1).matrixTransform(words.getScreenCTM());
+            return { x: at.x, y: at.y };
+          }
           const box = target.getBoundingClientRect();
           return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
         })()`);

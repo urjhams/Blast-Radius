@@ -4,20 +4,25 @@ import { openLink } from './calls';
 import { isAffected, needsReview } from './items';
 
 /** Dot for affected, square for needs review, hollow dot for not checked. A ring marks what AI found. */
-export function Marker({ item }: { item: Item }) {
+export function MarkerShape({ item }: { item: Item }) {
   const square = needsReview(item);
   const ring = item.source === 'linked' ? null : item.answer === 'linked' ? 'ring' : 'ring dashed';
   return (
-    <svg className="marker" viewBox="-12 -12 24 24" aria-hidden="true">
+    <>
+      {ring && (square ? <rect className={ring} x="-10" y="-10" width="20" height="20" rx="5" /> : <circle className={ring} r="10" />)}
       {square ? (
         <rect className="review" x="-5" y="-5" width="10" height="10" />
       ) : (
         <circle className={isAffected(item) ? 'affected' : 'unchecked'} r={isAffected(item) ? 6 : 5} />
       )}
-      {ring && (square ? <rect className={ring} x="-10" y="-10" width="20" height="20" rx="5" /> : <circle className={ring} r="10" />)}
-    </svg>
+    </>
   );
 }
+export const Marker = ({ item }: { item: Item }) => (
+  <svg className="marker" viewBox="-12 -12 24 24" aria-hidden="true">
+    <MarkerShape item={item} />
+  </svg>
+);
 
 /** The split between affected and needs review, as the background of a ring. */
 export function ringSplit(items: Item[]) {

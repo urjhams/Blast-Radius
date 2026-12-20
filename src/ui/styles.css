@@ -1,7 +1,6 @@
 :root {
   color-scheme: light;
   --bg: #f3f6fc;
-  --glow: #ffffff;
   --panel: #ffffff;
   --circle: #ffffff;
   --line: #b4c3e0;
@@ -16,7 +15,7 @@
   --rev: #2f6fd0;
   --ai: #5b2a86;
   --ease: cubic-bezier(0.25, 0.75, 0.15, 1);
-  --camera: 700ms;
+  --turn: 700ms;
   --switch: 280ms;
   --narrow: 'Saira Semi Condensed', sans-serif;
 }
@@ -24,7 +23,6 @@
 :root[data-color-mode='dark'] {
   color-scheme: dark;
   --bg: #0b1f47;
-  --glow: #16366f;
   --panel: #0f2856;
   --circle: #1b3c78;
   --line: #3d5a97;
@@ -103,10 +101,10 @@ a {
 
 .screen {
   min-height: 100vh;
-  padding: 10px 24px;
+  padding: 10px 24px 6px;
   font: 400 16px/22px Saira, sans-serif;
   color: var(--ink);
-  background: radial-gradient(880px 640px at 49% 50%, var(--glow) 0%, var(--bg) 100%) var(--bg);
+  background: var(--bg);
 }
 header {
   display: flex;
@@ -263,7 +261,7 @@ main {
 }
 @media (max-width: 1399px) {
   .screen {
-    padding: 10px 16px;
+    padding: 10px 16px 6px;
   }
   main {
     column-gap: 12px;
@@ -272,7 +270,7 @@ main {
 /* Three columns still fit a laptop of 1280 px, so the answer stays next to the panel. */
 @media (max-width: 1335px) {
   .screen {
-    padding: 10px 8px;
+    padding: 10px 8px 6px;
   }
   main {
     grid-template-columns: minmax(196px, 264px) 832px minmax(196px, 264px);
@@ -280,12 +278,8 @@ main {
   }
 }
 @media (max-width: 1263px) {
-  .answered {
-    left: auto;
-    right: 312px;
-  }
   .screen {
-    padding: 10px 16px;
+    padding: 10px 16px 6px;
   }
   main {
     column-gap: 12px;
@@ -320,13 +314,6 @@ main {
   .review,
   .notice {
     grid-area: auto;
-  }
-}
-
-@media (max-width: 1179px) {
-  .answered {
-    left: calc(50% - 93px);
-    right: auto;
   }
 }
 
@@ -488,8 +475,7 @@ button:focus-visible .title {
   font-size: 13px;
   font-weight: 600;
 }
-.changing.letter span,
-.changing .ball-face {
+.changing.letter span {
   background: var(--hot);
   color: var(--onhot);
 }
@@ -536,53 +522,205 @@ button:focus-visible .title {
 .list {
   --enter: 14px;
 }
+/* The whole wheel fits a window 880 px high. Lower ones do without the tracks, which only repeat what the dots say. */
 .stage {
   position: relative;
-  isolation: isolate;
   width: 832px;
-  height: 820px;
+  height: 804px;
   overflow: hidden;
-  border-radius: 20px;
 }
-.stage > *,
-.overview > *,
-.close-up > * {
-  position: absolute;
+.wheel {
+  display: block;
+  margin-top: -8px;
+  fill: none;
+  user-select: none;
 }
-.disc,
-.rim {
-  left: 4px;
-  top: 160px;
-  width: 500px;
-  height: 500px;
-  border-radius: 50%;
+@media (max-height: 879px) {
+  .track {
+    display: none;
+  }
+  .stage {
+    height: 724px;
+  }
+  .wheel {
+    margin-top: -48px;
+  }
+}
+.wheel text {
+  fill: var(--ink);
+  font: 400 12px var(--narrow);
+}
+/* Everything on the wheel turns and stretches in one move. */
+.mv {
   transition:
-    transform var(--camera) var(--ease),
-    opacity 250ms;
+    transform var(--turn) var(--ease),
+    stroke-dasharray var(--turn) var(--ease),
+    stroke 280ms,
+    opacity 280ms;
 }
-.disc {
-  background: var(--circle);
+.fresh {
+  animation: appear 420ms ease-out 380ms backwards;
 }
-.rim {
-  border: 1.5px solid var(--ink2);
+.wheel .far {
+  opacity: 0.5;
 }
-/* The right edge of the grown circle lands on the dividing line at x 450. */
-.zoomed .disc,
-.zoomed .rim {
-  transform: translateX(-1804px) scale(8);
+.wheel .dim {
+  opacity: 0.22;
 }
-.zoomed .rim {
+.wheel .gone,
+.wheel .empty {
   opacity: 0;
 }
-.halves {
-  inset: 0;
-  opacity: 0;
-  background: linear-gradient(90deg, var(--circle) 450px, var(--panel) 450px);
-  transition: opacity 300ms;
+.wheel .rail {
+  stroke: var(--line);
+  stroke-dasharray: 2 4;
 }
-.zoomed .halves {
+.wheel .track text {
+  fill: var(--ink2);
+}
+.run {
+  stroke: var(--line);
+  stroke-width: 11;
+  stroke-linecap: round;
+}
+.branch {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.band {
+  stroke: var(--circle);
+  stroke-width: 18;
+  stroke-linecap: round;
+}
+/* The same item, in both of its places. */
+.twice {
+  stroke: var(--ai);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  animation: appear 420ms ease-out 380ms backwards;
+}
+.ball,
+.item,
+.core[role='button'] {
+  cursor: pointer;
+}
+.ball:focus,
+.core:focus {
+  outline: none;
+}
+.arc {
+  stroke: var(--circle);
+  stroke-width: 27;
+  stroke-linecap: round;
+}
+.ball:hover .arc,
+.ball.picked .arc {
+  stroke: var(--line);
+}
+.ball.changing .arc {
+  stroke: var(--hot);
+}
+.wheel .ball text {
+  font-size: 13px;
+  font-weight: 600;
+}
+.wheel .ball.changing text {
+  fill: var(--onhot);
+}
+.focus {
+  opacity: 0;
+  stroke: var(--ink);
+  stroke-width: 33;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.core .focus {
+  stroke-width: 13;
+}
+:focus-visible > .focus {
   opacity: 1;
-  transition: opacity 400ms 200ms;
+}
+.hub,
+.share {
+  stroke: var(--rev);
+  stroke-width: 5;
+}
+.hub {
+  fill: var(--disc);
+}
+.hub.unchecked {
+  stroke: var(--line);
+}
+.share {
+  stroke: var(--hit);
+}
+.core[role='button']:hover .hub {
+  fill: var(--circle);
+}
+.wheel .core text {
+  font: 500 14px Saira, sans-serif;
+}
+.wheel .core .number {
+  font-size: 34px;
+  font-weight: 600;
+}
+/* Easy to hit: as wide as the name and as high as its place. */
+.reach {
+  pointer-events: all;
+}
+.item.far,
+.item.gone {
+  pointer-events: none;
+}
+.item.never .title {
+  fill: var(--ai);
+}
+.item.big .title,
+.item.on .title {
+  font-weight: 500;
+}
+.item.on .title,
+.item:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.wheel .where {
+  fill: var(--ink2);
+}
+.wheel :is(.review, .ring) {
+  fill: var(--disc);
+}
+.halo {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.spot {
+  fill: var(--ink);
+}
+.spot.never {
+  fill: var(--ai);
+}
+.lit {
+  stroke: var(--hit);
+  stroke-width: 3;
+  animation: appear 320ms ease-out backwards;
+}
+.arriving .comes {
+  animation: comes 420ms var(--ease) backwards;
+}
+/* AI needs about five seconds for its first answer. Something has to move in the meantime. */
+.pulse {
+  stroke: var(--ai);
+  stroke-width: 3;
+  opacity: 0;
+  pointer-events: none;
+  animation: wave 1800ms cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+.unplaced {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: 130px;
 }
 .loading {
   display: grid;
@@ -595,24 +733,21 @@ button:focus-visible .title {
   /* A page that opens at once shows no flash of this. */
   animation: appear 300ms ease-out 150ms both;
 }
-.radar {
-  position: relative;
-  width: 220px;
-  height: 220px;
+.blank-wheel {
+  width: 240px;
+  height: 240px;
+  fill: none;
 }
-.radar span {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
+.blank-wheel .place {
+  opacity: 0.16;
+  animation: sweep 1800ms linear infinite;
 }
-.radar .ripple {
-  border: 2px solid var(--hit);
-  opacity: 0;
-  animation: wave 2100ms cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+.blank-wheel line {
+  stroke: var(--hit);
+  stroke-width: 1.5;
 }
-.radar .dot {
-  inset: 98px;
-  background: var(--hit);
+.blank-wheel .place circle {
+  fill: var(--hit);
 }
 
 /* Opening: the decision as it stands on the page, then its sentences fly to the left column */
@@ -698,16 +833,21 @@ button:focus-visible .title {
   padding-bottom: 28px;
   pointer-events: none;
 }
-.reading .radar {
+/* As large as the real wheel and in the same place, so its items arrive where the light ran. */
+.reading .blank-wheel {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 640px;
-  height: 640px;
-  margin: -320px 0 0 -320px;
+  left: calc(50% - 200px);
+  top: 202px;
+  width: 400px;
+  height: 400px;
 }
-.reading .radar .dot {
+.reading .blank-wheel > circle {
   display: none;
+}
+@media (max-height: 879px) {
+  .reading .blank-wheel {
+    top: 162px;
+  }
 }
 .reading .loading p {
   padding: 9px 18px;
@@ -737,236 +877,6 @@ button:focus-visible .title {
   animation: none;
 }
 
-.overview,
-.close-up {
-  inset: 0;
-  transform-origin: 0 0;
-  transition:
-    transform var(--camera) var(--ease),
-    opacity 300ms,
-    visibility var(--camera);
-}
-/* It only shows things, and it would cover the caption. */
-.overview {
-  pointer-events: none;
-}
-.zoomed .overview {
-  opacity: 0;
-  visibility: hidden;
-}
-.overview svg,
-.close-up svg {
-  inset: 0;
-  fill: none;
-}
-/* The panel lies under the line that leaves it, names and balls lie on top. */
-.overview,
-.close-up {
-  z-index: 1;
-}
-.ball,
-.core,
-.never-linked > :not(.panel-frame) {
-  z-index: 2;
-}
-.joint {
-  stroke: var(--ink2);
-  stroke-width: 1.5;
-  opacity: 0.6;
-}
-.clearing {
-  fill: var(--circle);
-}
-.glow {
-  fill: var(--rev);
-  opacity: 0.07;
-}
-.glow.hot {
-  fill: var(--hit);
-  opacity: 0.16;
-}
-.soft,
-.warm {
-  transition: opacity 300ms;
-}
-.only-affected .soft,
-.only-never :is(.soft, .warm),
-.only-unsure :is(.soft, .warm) {
-  opacity: 0.2;
-}
-.only-review .warm {
-  opacity: 0.12;
-}
-.stage .dim {
-  opacity: 0.4;
-}
-/* Dashed means never linked, here as in the close-up. */
-.thread {
-  stroke: var(--ai);
-  stroke-width: 1.8;
-  stroke-dasharray: 5 5;
-  animation: appear 350ms ease-out both;
-}
-.arriving .thread {
-  animation-delay: 650ms;
-  animation-duration: 1100ms;
-  animation-timing-function: cubic-bezier(1, 0, 0.6, 1);
-}
-.gap {
-  fill: var(--disc);
-  stroke-dasharray: 3.2 2.3;
-}
-.lit {
-  stroke: var(--hit);
-  stroke-width: 3.2;
-  stroke-linecap: round;
-  animation: appear 250ms ease-out both;
-}
-.topic {
-  width: 138px;
-  font-size: 13px;
-  line-height: 18px;
-  text-align: center;
-  color: var(--ink2);
-}
-/* Hides a line only where it passes behind the words themselves. */
-.topic i,
-.topic span {
-  padding: 0 3px;
-  font-style: normal;
-  /* As high as a line, so it never cuts the letters of the line above. */
-  background: linear-gradient(var(--circle), var(--circle)) center / 100% 17px no-repeat;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-.topic strong {
-  display: -webkit-box;
-  max-width: 100%;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 15px;
-  color: var(--ink);
-}
-.in-glow {
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
-  padding: 2px;
-  border-radius: 50%;
-  pointer-events: auto;
-}
-.zoomed .in-glow {
-  pointer-events: none;
-}
-.in-glow:hover,
-.in-glow.chosen {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 34%, transparent);
-}
-/* At the bottom edge of the window, between the caption of the circle and the panel. It only shows something, so a press goes through it. */
-.answered {
-  position: fixed;
-  z-index: 3;
-  bottom: 10px;
-  left: calc(50% - 69px);
-  width: 186px;
-  padding: 6px 14px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-  text-align: center;
-  pointer-events: none;
-}
-.answered .bar {
-  margin: 4px 0 0;
-}
-.fly {
-  animation: arrive 500ms var(--ease) both;
-}
-
-.ball,
-.core {
-  left: -56px;
-  top: -56px;
-  width: 112px;
-  height: 112px;
-  padding: 8px;
-  border-radius: 50%;
-  transition:
-    transform var(--camera) var(--ease),
-    opacity 300ms,
-    visibility var(--camera);
-}
-.core {
-  left: -34px;
-  top: -34px;
-  width: 68px;
-  height: 68px;
-  padding: 4px;
-}
-.core:disabled {
-  cursor: default;
-}
-.ball:focus-visible {
-  outline-width: 4px;
-  outline-offset: 6px;
-}
-.ball:hover,
-.core:enabled:hover {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 34%, transparent);
-}
-.ball.gone {
-  opacity: 0;
-  visibility: hidden;
-}
-.ball-face {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  border-radius: 50%;
-  background: var(--disc);
-  font-size: 27px;
-  line-height: 29px;
-  font-weight: 500;
-}
-.ball-face strong {
-  font-size: 39px;
-  line-height: 37px;
-}
-.core .ball-face {
-  font-size: 13px;
-  line-height: 14px;
-}
-.core .ball-face strong {
-  font-size: 24px;
-  line-height: 23px;
-}
-.wave {
-  width: 720px;
-  height: 720px;
-  margin: -360px 0 0 -360px;
-  border: 3px solid var(--hit);
-  border-radius: 50%;
-  opacity: 0;
-  pointer-events: none;
-  animation: wave 700ms cubic-bezier(0.15, 0.6, 0.3, 1) 40ms;
-}
-/* AI needs about five seconds for its first answer. Something has to move in the meantime. */
-.pulse {
-  width: 470px;
-  height: 470px;
-  margin: -235px 0 0 -235px;
-  border: 3px solid var(--ai);
-  border-radius: 50%;
-  opacity: 0;
-  pointer-events: none;
-  animation: wave 1800ms cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
-}
 .bar.busy::after {
   content: '';
   display: block;
@@ -978,85 +888,32 @@ button:focus-visible .title {
   opacity: 0.55;
   animation: slide 1300ms ease-in-out infinite;
 }
-.caption {
-  left: 74px;
-  top: 680px;
-  width: 360px;
-  text-align: center;
-  transition: opacity 250ms, visibility 250ms;
-}
-.caption p {
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--ink2);
-}
-.zoomed .caption {
-  opacity: 0;
-  visibility: hidden;
-}
 
-/* Never linked */
+/* Never linked, above the open item */
 .never-linked {
-  inset: 0;
-  pointer-events: none;
+  position: relative;
 }
-.never-linked > * {
-  position: absolute;
-  pointer-events: auto;
-}
-.never-linked h2,
-.linked-title {
-  left: 560px;
-  width: 256px;
+.result .never-linked h2 {
+  margin: 0;
   font-size: 20px;
   line-height: 26px;
-  transition: transform var(--camera) var(--ease);
 }
-.panel-frame {
-  left: 540px;
-  top: 120px;
-  width: 290px;
-  border: 1.5px solid var(--line);
-  border-radius: 14px;
-  background: var(--panel);
-  transition:
-    opacity 250ms,
-    height var(--switch) var(--ease);
-}
-.zoomed .panel-frame {
-  opacity: 0;
-}
-.panel-help,
-.panel-empty {
-  left: 560px;
-  top: 164px;
-  width: 252px;
+.answered {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 6px;
   font-size: 14px;
   line-height: 20px;
   color: var(--ink2);
 }
-.panel-empty {
-  font-size: 16px;
-  line-height: 22px;
-}
-.open-frame {
-  left: 547px;
-  top: 0;
-  width: 276px;
-  border: 1.5px solid var(--ai);
-  border-radius: 10px;
-}
-.open-frame,
-.never-linked li {
-  transition:
-    transform var(--move, var(--camera)) var(--ease),
-    height var(--move, var(--camera)) var(--ease),
-    opacity 200ms;
-}
-.switching {
-  --move: var(--switch);
+.answered .bar {
+  flex: 1;
+  max-width: 140px;
+  margin: 0;
 }
 .name {
+  min-width: 0;
   font-family: var(--narrow);
 }
 .name .where {
@@ -1064,79 +921,52 @@ button:focus-visible .title {
   line-height: 18px;
 }
 .never-linked li {
-  position: absolute;
-  left: 552px;
-  top: 0;
-  width: 262px;
+  transition: opacity 280ms;
 }
-.never-linked li button {
+.never-linked li.dim {
+  opacity: 0.4;
+}
+.never-linked li > button:only-child {
   display: flex;
   gap: 8px;
   width: 100%;
+  height: 48px;
+  padding: 3px 8px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  transition: border-color 200ms;
 }
-/* Fades out before the next one fades in, so two quotes are never read at once. */
-.never-linked li > .quote {
-  display: -webkit-box;
+.never-linked li > button:only-child:hover {
+  background: var(--panel);
+}
+.never-linked li.open > button {
+  border-color: var(--ai);
+}
+.never-linked li .name > span {
+  display: block;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--quote-lines);
-  width: 230px;
-  margin-left: 32px;
-  color: var(--ink);
-  line-height: 20px;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 90ms ease-out,
-    visibility 90ms;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.never-linked li.open > .quote {
-  opacity: 1;
-  visibility: visible;
-  transition:
-    opacity 180ms ease-out 110ms,
-    visibility 180ms 110ms;
+.never-linked li .title {
+  line-height: 21px;
 }
-.never-linked li .title,
-.close-up li .title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--lines);
-  font-size: 19px;
-  line-height: 23px;
-}
-.never-linked li button .quote,
 .never-linked li .where {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--lines);
-  line-height: 18px;
   color: var(--ink2);
 }
-.never-linked li .where {
-  -webkit-line-clamp: 1;
+.never-linked .more {
+  display: block;
+  padding-left: 42px;
 }
-/* Set aside, at the foot of the panel */
-.not-related {
-  position: absolute;
-  left: 552px;
-  top: 0;
-  z-index: 2;
-  width: 266px;
-  border-top: 1px solid var(--line);
-  transition: transform var(--switch) var(--ease);
-}
+/* Set aside, at the foot of the list */
 .not-related .toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 46px;
-  padding: 0 10px 0 8px;
-  font-size: 16px;
-  font-weight: 600;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 15px;
+  color: var(--ink2);
 }
 .not-related .count {
   display: inline-block;
@@ -1146,7 +976,7 @@ button:focus-visible .title {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
-  transition: transform var(--switch) var(--ease);
+  transition: transform 280ms var(--ease);
 }
 .not-related [aria-expanded='true'] svg {
   transform: rotate(180deg);
@@ -1155,127 +985,28 @@ button:focus-visible .title {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-left: 8px;
+  height: 52px;
+  padding-left: 10px;
   animation: appear 200ms ease-out 80ms both;
 }
 .not-related .name {
   flex: 1;
-  min-width: 0;
 }
-.not-related li span span {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.not-related li .title {
-  font-size: 17px;
-  line-height: 22px;
-}
-.not-related li .where {
-  color: var(--ink2);
-}
-.not-related .more {
-  padding-left: 8px;
+.never-linked .not-related .more {
+  padding-left: 10px;
 }
 .traveller {
   position: absolute;
-  left: 584px;
-  top: 0;
+  left: 42px;
+  top: 4px;
   z-index: 3;
-  width: 230px;
+  max-width: calc(100% - 50px);
   overflow: hidden;
-  font-family: var(--narrow);
-  font-size: 19px;
-  line-height: 23px;
+  font: 500 16px/21px var(--narrow);
   white-space: nowrap;
   text-overflow: ellipsis;
   opacity: 0;
   pointer-events: none;
-}
-.never-linked > .more {
-  left: 0;
-  top: 0;
-}
-.arriving .arrive {
-  animation: arrive 700ms cubic-bezier(0.4, 0, 0.2, 1) 800ms both;
-}
-.arriving :is(.arrive + .name, .open-frame, .open > .quote) {
-  animation: appear 400ms ease-out 1350ms both;
-}
-
-/* Close-up of one sentence */
-.close-up {
-  @starting-style {
-    transform: var(--away);
-    opacity: 0;
-  }
-}
-.close-up.leaving {
-  transform: var(--away);
-  opacity: 0;
-  visibility: hidden;
-}
-.linked-title {
-  left: 24px;
-  top: 14px;
-  width: 296px;
-  text-align: right;
-}
-.linked-empty {
-  left: 60px;
-  top: 398px;
-  width: 270px;
-  text-align: right;
-  color: var(--ink2);
-}
-.divider {
-  stroke: var(--line);
-  stroke-width: 1.5;
-}
-.stem {
-  stroke: var(--ink2);
-  stroke-width: 1.5;
-}
-.line {
-  stroke: var(--rev);
-  stroke-width: 1.2;
-  opacity: 0.7;
-}
-.line.affected {
-  stroke: var(--hit);
-}
-.line.dashed {
-  stroke-width: 1.6;
-  stroke-dasharray: 5 5;
-  opacity: 1;
-}
-.close-up li {
-  position: absolute;
-  left: 0;
-}
-.close-up li button {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  width: 100%;
-  height: 100%;
-  padding-left: 16px;
-  text-align: right;
-}
-.close-up li .title {
-  font-size: 16px;
-  line-height: 20px;
-}
-.close-up li .where {
-  display: block;
-}
-.close-up .more {
-  text-align: right;
-}
-.pop {
-  animation: pop 320ms ease-out;
 }
 
 /* Words that change softly. The old ones lie over the new ones until they are gone. */
@@ -1386,7 +1117,7 @@ button:focus-visible .title {
   border-top: 1px solid var(--line);
 }
 .evidence .quote {
-  margin-top: 6px;
+  margin-bottom: 4px;
   font-size: 17px;
   line-height: 24px;
 }
@@ -1413,20 +1144,30 @@ button:focus-visible .title {
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
-  margin: 8px 0;
+  margin: 2px 0;
   padding: 0;
   border: 0;
 }
 .with-item .detail {
-  padding: 12px 0 8px;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
+}
+.with-item .detail .words {
+  gap: 5px;
+}
+.with-item .evidence {
+  padding-top: 4px;
+  border: 0;
 }
 .with-item .detail h2 {
   display: flex;
   align-items: flex-end;
-  min-height: 52px;
+  min-height: 48px;
+  margin: 0;
   font-size: 20px;
-  line-height: 26px;
+  line-height: 24px;
 }
 .with-item .detail .name .where {
   overflow: hidden;
@@ -1443,10 +1184,10 @@ button:focus-visible .title {
 .review {
   min-width: 0;
 }
-/* Offsets count from here, and the last row can scroll clear of the progress. */
+/* Offsets count from here. */
 .list {
   position: relative;
-  padding-bottom: 70px;
+  padding-bottom: 20px;
 }
 .list > h2,
 .review > h2 {
@@ -1659,9 +1400,20 @@ textarea {
     opacity: 0;
   }
 }
-@keyframes arrive {
+/* Every name starts near the middle and comes out to its place. */
+@keyframes comes {
   from {
-    translate: var(--from-x, 0) var(--from-y, 0);
+    transform: scale(0.72);
+    opacity: 0;
+  }
+}
+/* Full light, then a tail. */
+@keyframes sweep {
+  from {
+    opacity: 1;
+  }
+  55% {
+    opacity: 0.16;
   }
 }
 @keyframes wave {

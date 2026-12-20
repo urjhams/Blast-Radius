@@ -1,37 +1,39 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Decision, Item } from '../shared/types';
 import { whereFrom } from './items';
-import { ASIDE } from './layout';
 import { EASE, isStill } from './motion';
 
 interface Props {
   decision: Decision;
   items: Item[];
-  /** Where the group starts, and where the open item of the panel stands. */
-  top: number;
-  openY: number;
-  open: boolean;
-  onToggle: () => void;
   onUndo: (item: Item) => void;
   onMore: () => void;
 }
 
-/** What people set aside stays at the foot of the panel it came from, each with its own Undo. */
-export function NotRelated({ decision, items, top, openY, open, onToggle, onUndo, onMore }: Props) {
-  const hidden = items.length - ASIDE.most;
+const MOST = 3;
 
-  // The title travels between the panel and this group, so people see where the item went.
+/** What people set aside stays at the foot of the list it came from, each with its own Undo. */
+export function NotRelated({ decision, items, onUndo, onMore }: Props) {
+  const [open, setOpen] = useState(false);
+  const hidden = items.length - MOST;
+
+  // The title travels between the list and this group, so people see where the item went.
   const traveller = useRef<HTMLSpanElement>(null);
-  const last = useRef({ titles: new Map(items.map(({ id, title }) => [id, title])), openY, top });
+  const last = useRef<{ titles: Map<string, string>; row: number; foot: number } | null>(null);
   useLayoutEffect(() => {
     const before = last.current;
     const titles = new Map(items.map(({ id, title }) => [id, title]));
-    last.current = { titles, openY, top };
+    const top = (selector: string) => traveller.current!.closest('.never-linked')!.querySelector<HTMLElement>(selector)?.offsetTop;
+    const row = top('li.open') ?? before?.row ?? 0;
+    const foot = top('.not-related') ?? before?.foot ?? row;
+    last.current = { titles, row, foot };
+    if (!before || isStill()) return;
     const added = items.find(({ id }) => !before.titles.has(id));
     const removed = [...before.titles].find(([id]) => !titles.has(id));
-    if ((!added && !removed) || isStill()) return;
+    // Another sentence shows other items, and nothing travels then.
+    if (Math.abs(titles.size - before.titles.size) !== 1) return;
     traveller.current!.textContent = added?.title ?? removed![1];
-    const [from, to] = added ? [before.openY, top + 12] : [before.top + 12, openY];
+    const [from, to] = added ? [before.row, foot] : [before.foot, row];
     traveller.current!.animate(
       { transform: [`translateY(${from}px)`, `translateY(${to}px)`], opacity: [1, 0.9, 0] },
       { duration: 420, easing: EASE },
@@ -42,8 +44,8 @@ export function NotRelated({ decision, items, top, openY, open, onToggle, onUndo
     <>
       <span ref={traveller} className="traveller" aria-hidden="true" />
       {items.length > 0 && (
-        <section className="not-related" aria-label="Not related" style={{ transform: `translateY(${top}px)` }}>
-          <button type="button" className="toggle" aria-expanded={open} onClick={onToggle}>
+        <section className="not-related" aria-label="Not related" data-row="not related">
+          <button type="button" className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
             <span>
               Not related, <span key={items.length} className="count">{items.length}</span>
             </span>
@@ -54,8 +56,8 @@ export function NotRelated({ decision, items, top, openY, open, onToggle, onUndo
           {open && (
             <>
               <ul>
-                {items.slice(0, ASIDE.most).map((item) => (
-                  <li key={item.id} style={{ height: ASIDE.row }}>
+                {items.slice(0, MOST).map((item) => (
+                  <li key={item.id}>
                     <span className="name">
                       <span className="title" title={item.title}>{item.title}</span>
                       <span className="where">{whereFrom(item, decision)}</span>

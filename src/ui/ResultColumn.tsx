@@ -3,6 +3,7 @@ import type { Decision, Item, Letter, Result } from '../shared/types';
 import { byUrgency, count, evidenceFor, isAffected, isNeverLinked, isShown, ownersText, reliesOn, passes, stateWord, whereFrom, type Filter } from './items';
 import { Bar, Link, Marker } from './marks';
 import { Soft, useGlide } from './motion';
+import { NeverLinked, type NeverLinkedProps } from './NeverLinked';
 import type { Change } from './Stage';
 import type { Answer, Problem } from './useAnalysis';
 import { PROBLEMS } from './words';
@@ -17,7 +18,9 @@ interface Props {
   picked: Letter | null;
   changing: Change;
   filter: Filter;
-  /** The open never linked item on the map. Its detail stands below a short summary. */
+  /** What nobody linked, on the map only. The list view has these items itself. */
+  neverLinked: NeverLinkedProps | null;
+  /** The open never linked item on the map. Its detail stands below the list. */
   open: Item | undefined;
   detail: Item | null;
   note: { text: string; undo?: Item } | null;
@@ -40,7 +43,7 @@ export function ResultColumn(props: Props) {
   // What the words on top are about. Counts that tick during a check are left out, they would never stand still.
   const about = detail?.id ?? changing ?? [props.picked, props.filter, props.checking, open !== undefined, props.result.items.filter((item) => item.answer).length].join();
   return (
-    <section ref={column} className={open ? 'result with-item' : 'result'} aria-label="Result">
+    <section ref={column} className={open || props.neverLinked ? 'result with-item' : 'result'} aria-label="Result">
       <Soft on={about}>{detail ? <ItemDetail {...props} item={detail} /> : changing ? <Plan {...props} /> : <Summary {...props} />}</Soft>
       <div role="status" data-row="note" className="note">
         {note && <p>{note.text}</p>}
@@ -50,6 +53,7 @@ export function ResultColumn(props: Props) {
           </button>
         )}
       </div>
+      {props.neverLinked && <NeverLinked {...props.neverLinked} />}
       {open && <ItemDetail {...props} item={open} />}
       {summary && <HowFar {...props} />}
     </section>
@@ -75,12 +79,11 @@ function headline(items: Item[], { filter, picked }: Props) {
 }
 
 function Summary(props: Props) {
-  const { result, checking, checked, total, problem, picked, open, onTryAgain } = props;
+  const { result, checking, checked, total, problem, picked, onTryAgain } = props;
   const shown = result.items.filter(isShown);
   const items = picked ? shown.filter((item) => reliesOn(item, picked)) : shown;
   const neverLinked = items.filter(isNeverLinked).length;
   const found = result.items.filter((item) => item.source === 'found' && item.state === 'checked');
-  const twice = shown.filter((item) => item.evidence.length > 1).length;
   const unchecked = shown.filter((item) => item.state !== 'checked').length;
 
   return (
@@ -93,10 +96,10 @@ function Summary(props: Props) {
             : headline(items, props)}
       </h2>
       <p className="second">
-        {/* Not when the panel next to it or the headline says it already. */}
-        {neverLinked > 0 && !open && props.filter !== 'never' && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
+        {/* Not when the list below it or the headline says it already. */}
+        {neverLinked > 0 && !props.neverLinked && props.filter !== 'never' && <strong className="never">{neverLinked === 1 ? '1 was never linked.' : `${neverLinked} were never linked.`} </strong>}
         {ownersText(items, false)}
-        {!checking && !picked && twice > 0 && ` ${count(twice, 'item')} ${twice === 1 ? 'relies' : 'rely'} on more than one sentence and ${twice === 1 ? 'counts' : 'count'} in each circle.`}
+        {!checking && !picked && !props.neverLinked && twice(shown)}
       </p>
       {checking && (
         <div className="progress">
@@ -115,7 +118,7 @@ function Summary(props: Props) {
           </button>
         </div>
       )}
-      {!checking && !picked && !open && found.length > 0 && (
+      {!checking && !picked && !props.neverLinked && found.length > 0 && (
         <p className="second">
           {found.some((item) => !item.answer)
             ? 'Answer the never linked items first. Then pick a sentence to see what changing it would affect.'
@@ -126,10 +129,17 @@ function Summary(props: Props) {
   );
 }
 
-/** What AI did and did not look at. */
-function HowFar({ result, checking, picked }: Props) {
+function twice(shown: Item[]) {
+  const n = shown.filter((item) => item.evidence.length > 1).length;
+  return n > 0 && ` ${count(n, 'item')} ${n === 1 ? 'relies' : 'rely'} on more than one sentence and ${n === 1 ? 'counts' : 'count'} in each.`;
+}
+
+/** How to read the numbers, and what AI did and did not look at. */
+function HowFar({ result, checking, picked, neverLinked }: Props) {
+  const both = !checking && !picked && neverLinked && twice(result.items.filter(isShown));
   return (
     <>
+      {both && <p className="second">{both}</p>}
       {!checking && !picked && result.scanned !== undefined && result.scanned !== 0 && (
         <p className="second">
           {result.scanned === null
@@ -232,13 +242,13 @@ function ItemDetail({ decision, result, item, open, onAnswer, onDetail }: Props 
       )}
       <Soft className="words" on={item === open ? item.id : ''}>
         {item.reason && <p>{item.reason}</p>}
-        {item.evidence.length > 0 && <h3>What it relies on</h3>}
+        {item !== open && item.evidence.length > 0 && <h3>What it relies on</h3>}
         {item.evidence.map((e) => (
           <div className="evidence" key={e.sentence}>
+            <p className="quote">“{e.quote}”</p>
             <p className="where">
               {e.sentence}. {result.sentences.find((s) => s.id === e.sentence)?.text}
             </p>
-            <p className="quote">“{e.quote}”</p>
           </div>
         ))}
         {item.evidence.length === 0 && item.state === 'checked' && <p>We could not match a quote, so check this one yourself.</p>}

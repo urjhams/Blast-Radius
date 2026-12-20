@@ -181,10 +181,10 @@ Permissions to ask for: read and search Confluence pages, write pages and commen
 | BH-002 | App opened on a page never analysed | The page itself and the sentences of its decision show within 3 s. Once items are found, the sentences fly to the left column |
 | BH-003 | Items are being checked | Counts and names fill in. "Checked 16 of 40" |
 | BH-004 | Opened again on the same page version | The saved result shows at once with its date and "Check again" |
-| BH-005 | Something nobody linked was found | The first one is open with no click needed: its quote in the panel, the reason and two buttons in the column next to it. One click opens another |
-| BH-006 | Link it | Jira gets a link to the page, the item flies into the circle, Undo removes it. Later, "Unlink" does the same from the circle or the list |
-| BH-007 | Not related | It leaves and stays away next time. It waits under "Not related" at the foot of the panel and at the end of the list, and each item there has its own Undo, at any time |
-| BH-008 | A ball is picked | One camera move into that sentence. Escape or "see all" goes back |
+| BH-005 | Something nobody linked was found | The first one is open with no click needed: its quote, the reason and two buttons in the result column. One click on another, in the list or on the wheel, opens it |
+| BH-006 | Link it | Jira gets a link to the page, the band of its sentence grows and takes the item in, Undo removes it. Later, "Unlink" does the same from the wheel or the list |
+| BH-007 | Not related | It leaves and stays away next time. It waits under "Not related" at the foot of the never linked list and at the end of the list view, and each item there has its own Undo, at any time |
+| BH-008 | A sentence is picked | It opens to most of the wheel and the others fold up in their places. Escape or "see all" goes back |
 | BH-009 | What if this changes | Affected items light up, the plan fills in, nothing is saved |
 | BH-010 | Draft comments | Editable texts with checkboxes. Nothing posted until "Post 4 comments". Then a result per item with its link. A comment about the same sentence is not offered again, also after the page is opened again |
 | BH-011 | Posting partly fails | The ones that worked are marked done. Only the failed ones can be retried |

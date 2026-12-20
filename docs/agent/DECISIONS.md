@@ -38,18 +38,18 @@ and only with new data. `A-###` entries are assumptions, each with the signal th
 ## D-006 · 2026-12-19 · Glow is the density presentation on the first screen (Round 9). Beads, Levels, Rings and Contours are dropped.
 - Why: Picked by the builder after comparing all options live. Known weak spot: amounts are hard to compare from glow alone, so every circle must also carry its numbers in text.
 - Commit: 3c48498
-- Status: active
+- Status: superseded by D-013
 
 ## D-007 · 2026-12-19 · Main graph is a full circle holding what people linked, with Glow density. No shadow and no sphere shading. Items nobody linked sit outside the circle, on its right.
 - Why: Builder kept the Round 9 Shadow composition but removed the shadow after Round 10. Open: whether the outside items sit in a panel (recommended) or stand free. Zoom now grows the circle into the left half.
 - Supersedes: D-005
 - Commit: 3c48498
-- Status: active
+- Status: superseded by D-013
 
 ## D-008 · 2026-12-19 · Never linked items sit in a panel outside the circle, at its right.
 - Why: Picked by the builder after Round 11. The box makes the items read as one group.
 - Commit: 3c48498
-- Status: active
+- Status: superseded by D-013
 
 ## D-009 · 2026-12-19 · The screen drives AI batches of 8 items, 4 at once. No queue.
 - Why: Forge gives a call 25 seconds. This needs no polling. The queue is the fallback if a batch is slower than 20 s.
@@ -69,4 +69,11 @@ and only with new data. `A-###` entries are assumptions, each with the signal th
 ## D-012 · 2026-12-19 · Merging is automatic, main included, when every check passes and no serious finding is open.
 - Why: The builder delegated the build and the merging on 2026-12-19.
 - Commit: 3c48498
+- Status: active
+
+## D-013 · 2026-12-20 · The map is the branch wheel: one dot and one name per item, on a band per sentence. Never linked items stand at the end of their band and are listed in the result column.
+- Why: Picked by the builder after comparing three radial options live. Every item can be counted and read without zooming, which the glow could not do (the weak spot noted in D-006). The builder accepts redoing the video and the rehearsal.
+- Known cost: most names are tilted, and "inside is linked, outside is forgotten" no longer holds.
+- Supersedes: D-006, D-007, D-008
+- Commit: PENDING
 - Status: active

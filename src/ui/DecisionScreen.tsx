@@ -9,7 +9,7 @@ import { ItemList } from './ItemList';
 import { byUrgency, count, evidenceFor, isNeverLinked, isShown, notAffectedText, passes, reliesOn, type Filter } from './items';
 import { Sheet, useIntro } from './Intro';
 import { Loading } from './Loading';
-import { Bar, Brand } from './marks';
+import { Brand } from './marks';
 import { ResultColumn, affectedBy } from './ResultColumn';
 import { Stage, type Change } from './Stage';
 import type { Answer, useAnalysis } from './useAnalysis';
@@ -45,11 +45,9 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   const [changing, setChanging] = useState<Change>(null);
   const [play, setPlay] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [switching, setSwitching] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState<{ text: string; undo?: Item } | null>(null);
-  const [justLinked, setJustLinked] = useState<string | null>(null);
   const [arriving, setArriving] = useState(true);
   /** True once someone changed between the map and the list, so the next one slides in. */
   const [entering, setEntering] = useState(false);
@@ -102,7 +100,6 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     setDetailId(null);
     setReviewing(false);
     setArriving(false);
-    setSwitching(false);
   }
 
   function showList(nextFilter: Filter) {
@@ -111,9 +108,9 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   }
 
   function pick(letter: Letter | null) {
+    setArriving(false);
     if (!letter && picked && within('.stage')) focusOn(`ball-${picked}`);
     dropNote();
-    setSwitching(false);
     setPicked(letter);
     setChanging(null);
     setDetailId(null);
@@ -124,7 +121,6 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
     dropNote();
     if (next === 'all') setPicked(null);
     if (next && view === 'map') setFilter(null);
-    setSwitching(false);
     setChanging(next);
     setPlay(play + 1);
     setDetailId(null);
@@ -141,9 +137,10 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   }
 
   function openItem(item: Item) {
+    // After "Unlink" the list stands where the button was.
+    if (performance.now() - movedAt.current < DOUBLE_PRESS) return;
     dropNote();
     setArriving(false);
-    setSwitching(true);
     setOpenId(item.id);
     if (!passes(item, filter)) setFilter(null);
     // During a preview the column shows the plan, and Back leads to it again.
@@ -156,7 +153,6 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
   }
 
   async function answer(item: Item, next: Answer) {
-    setSwitching(true);
     if (next === 'undo') {
       // "Link it" may appear under the pointer, and a double press must not link the item again.
       movedAt.current = performance.now();
@@ -179,7 +175,6 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       const was = fitting.findIndex((other) => other.id === item.id);
       setOpenId((fitting[was + 1] ?? fitting[was - 1])?.id ?? null);
       setDetailId(null);
-      setJustLinked(next === 'link' ? item.id : null);
       setNote({
         text: `${item.key} is ${next === 'link' ? 'linked' : 'not related'}.`,
         undo: { ...item, answer: next === 'link' ? 'linked' : 'not_related' },
@@ -281,33 +276,20 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         changing={changing}
         play={play}
         filter={filter}
-        toAnswer={toAnswer}
         // One thing is pointed out at a time: what the column on the right explains.
-        open={!detail || detail === open ? open : undefined}
-        detail={detail}
-        switching={switching}
-        justLinked={justLinked}
+        current={detail ?? (changing ? undefined : open)}
         arriving={arriving}
+        landing={landing}
         onPick={pick}
         onOpen={openItem}
         onDetail={showDetail}
         onMore={showList}
-        notRelated={notRelated}
-        onUndo={(item) => answer(item, 'undo')}
-        onNotRelated={() => {
-          showList(null);
-          focusNext.current = () => {
-            const title = document.getElementById('not-related-title');
-            title?.scrollIntoView({ block: 'center' });
-            return title;
-          };
-        }}
       />
     </div>
   );
 
   const found = result?.items.filter((item) => item.source === 'found' && item.state === 'checked') ?? [];
-  const answered = found.filter((item) => item.answer).length;
+  const onMap = view === 'map' && !changing && !detail;
 
   const outcome = result && !(reading && !checking) && (shown.length > 0 || checking) && (
     <ResultColumn
@@ -321,7 +303,32 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
       picked={picked}
       changing={changing}
       filter={filter}
-      open={view === 'map' && !changing && !detail ? open : undefined}
+      neverLinked={
+        onMap && (checking || found.length > 0 || !problem)
+          ? {
+              decision,
+              items: toAnswer,
+              open,
+              found,
+              notRelated,
+              picked,
+              filter,
+              checking,
+              onOpen: openItem,
+              onMore: () => showList('never'),
+              onUndo: (item) => answer(item, 'undo'),
+              onNotRelated: () => {
+                showList(null);
+                focusNext.current = () => {
+                  const title = document.getElementById('not-related-title');
+                  title?.scrollIntoView({ block: 'center' });
+                  return title;
+                };
+              },
+            }
+          : null
+      }
+      open={onMap ? open : undefined}
       detail={detail}
       note={note}
       reviewing={reviewing}
@@ -393,14 +400,6 @@ export function DecisionScreen({ analysis }: { analysis: ReturnType<typeof useAn
         {/* Stacked columns put the result above the long list, in reading order too. Below the map, next to the items it explains. */}
         {narrow && view === 'list' ? [outcome, stage] : [stage, outcome]}
       </main>
-      {step === 'done' && !reading && !reviewing && found.length > 0 && (
-        <div className="answered">
-          <p>
-            {answered} of {found.length} answered
-          </p>
-          <Bar share={answered / found.length} />
-        </div>
-      )}
     </div>
   );
 }
